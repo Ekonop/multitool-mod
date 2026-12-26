@@ -3,6 +3,13 @@
 const { contextBridge, ipcRenderer } = require("electron");
 
 const modApi = {
+  onAreaCapture: (cb) => {
+    const handler = (_event, id, png) => {
+      if (cb(id, png) === true && !png) ipcRenderer.send("mod:area-ready:" + id);
+    };
+    ipcRenderer.on("mod:area", handler);
+    return () => ipcRenderer.removeListener("mod:area", handler);
+  },
   getInfo: () => ipcRenderer.invoke("mod:get-info"),
   getConfig: () => ipcRenderer.invoke("mod:get-config"),
   setConfig: (patch) => ipcRenderer.invoke("mod:set-config", patch),

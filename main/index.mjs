@@ -23,6 +23,7 @@ import { createModelPickerPlugin } from "./plugins/model-picker.mjs";
 import { createModelsCatalogPlugin } from "./plugins/models-catalog.mjs";
 import { createTurnTimelinePlugin } from "./plugins/turn-timeline.mjs";
 import { createProjectIconsPlugin } from "./plugins/project-icons.mjs";
+import { createAreaCapturePlugin } from "./plugins/area-capture.mjs";
 
 let initialized = false;
 
@@ -73,6 +74,7 @@ export async function bootstrap(env) {
   plugins.register(createModelsCatalogPlugin());
   plugins.register(createTurnTimelinePlugin());
   plugins.register(createProjectIconsPlugin());
+  plugins.register(createAreaCapturePlugin());
   await plugins.initAll();
 
   // Core mod IPC endpoints
