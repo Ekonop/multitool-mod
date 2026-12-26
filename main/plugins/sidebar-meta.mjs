@@ -12,7 +12,7 @@
 import { findProviderSprite } from "./model-picker.mjs";
 
 const SESSION_STATUS_RE =
-  /(const\s+SessionStatus\s*=\s*\(props\)\s*=>\s*createComponent\(Show,\s*\{[\s\S]{0,360}?get\s+children\(\)\s*\{\s*var\s+(_el\$[\w$]+)\s*=\s*_tmpl\$[\w$]+\(\);)/;
+  /(const\s+SessionStatus\s*=\s*\(props\)\s*=>\s*(?:\{\s*reportDot\([^;]+;\s*return )?createComponent\(Show,\s*\{[\s\S]{0,360}?get\s+children\(\)\s*\{\s*var\s+(_el\$[\w$]+)\s*=\s*_tmpl\$[\w$]+\(\);)/;
 
 const SESSION_ITEM_HEAD_RE =
   /(const\s+SessionItem\s*=\s*\(props\)\s*=>\s*\{\s*[\s\S]{0,280}?const\s+globalSync\s*=\s*useGlobalSync\(\);)/;
@@ -21,10 +21,10 @@ const SESSION_ITEM_WORKING_RE =
   /(const\s+isWorking\s*=\s*createMemo\(\(\)\s*=>\s*\{\s*return\s+isSidebarSessionWorking\(\{[\s\S]{0,220}?\}\);\s*\}\);)/;
 
 const SESSION_ITEM_ACTIONS_RE =
-  /(get\s+when\(\)\s*\{\s*return\s+memo\$1\(\(\)\s*=>\s*!!\(!props\.level\s*&&\s*!shortcut\(\)\)\)\(\)\s*&&\s*!renaming\(\);\s*\},\s*get\s+children\(\)\s*\{\s*var\s+(_el\$[\w$]+)\s*=\s*_tmpl\$[\w$]+\(\);)/;
+  /(get\s+when\(\)\s*\{\s*return\s+memo\$[12]\(\(\)\s*=>\s*!!\(!props\.level\s*&&\s*!shortcut\(\)\)\)\(\)\s*&&\s*!renaming\(\);\s*\},\s*get\s+children\(\)\s*\{\s*var\s+(_el\$[\w$]+)\s*=\s*_tmpl\$[\w$]+\(\);)/;
 
 const SESSION_ITEM_ROW_PAD_RE =
-  /(\{\s*)"pr-7":\s*statusVisible\(\)\s*&&\s*!renaming\(\),(\s*"!pr-11":\s*!!shortcut\(\)\s*&&\s*!renaming\(\),)\s*"!pr-\[60px\]":\s*\(!!props\.mobile\s*\|\|\s*menu\(\)\)\s*&&\s*!props\.level\s*&&\s*!shortcut\(\)\s*&&\s*!renaming\(\),\s*"group-hover\/session:!pr-\[60px\]\s+group-focus-within\/session:!pr-\[60px\]":\s*!props\.mobile\s*&&\s*!props\.level\s*&&\s*!shortcut\(\)\s*&&\s*!renaming\(\)(\s*\})/;
+  /(\{\s*)"pr-7":\s*statusVisible\(\)\s*&&\s*!renaming\(\),(\s*"!pr-11":\s*!!shortcut\(\)\s*&&\s*!renaming\(\),)\s*(?:"!pr-8":\s*menu\(\)[^{}]+?|"!pr-\[60px\]":\s*\(!!props\.mobile\s*\|\|\s*menu\(\)\)\s*&&\s*!props\.level\s*&&\s*!shortcut\(\)\s*&&\s*!renaming\(\),\s*"group-hover\/session:!pr-\[60px\]\s+group-focus-within\/session:!pr-\[60px\]":\s*!props\.mobile\s*&&\s*!props\.level\s*&&\s*!shortcut\(\)\s*&&\s*!renaming\(\))(\s*\})/;
 
 export function transformSidebarMetaChunk(code, { sprite } = {}) {
   if (!code.includes("const SessionItem =") || !code.includes("const SessionStatus =")) {

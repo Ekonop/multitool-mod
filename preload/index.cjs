@@ -2,6 +2,20 @@
 
 const { contextBridge, ipcRenderer } = require("electron");
 
+// Share one IPC listener across persistent plugins and temporary settings panels.
+const configSubscribers = new Set();
+
+function dispatchConfig(_event, next) {
+  // Match EventEmitter semantics when a callback subscribes or unsubscribes.
+  for (const notify of [...configSubscribers]) {
+    try {
+      notify(next);
+    } catch (err) {
+      console.error("[MultiToolMod] Config subscriber failed:", err);
+    }
+  }
+}
+
 const modApi = {
   onAreaCapture: (cb) => {
     const handler = (_event, id, png) => {
@@ -14,9 +28,16 @@ const modApi = {
   getConfig: () => ipcRenderer.invoke("mod:get-config"),
   setConfig: (patch) => ipcRenderer.invoke("mod:set-config", patch),
   onConfigChanged: (cb) => {
-    const handler = (_event, next) => cb(next);
-    ipcRenderer.on("mod:config-changed", handler);
-    return () => ipcRenderer.removeListener("mod:config-changed", handler);
+    const notify = (next) => cb(next);
+    if (configSubscribers.size === 0) {
+      ipcRenderer.on("mod:config-changed", dispatchConfig);
+    }
+    configSubscribers.add(notify);
+    return () => {
+      if (configSubscribers.delete(notify) && configSubscribers.size === 0) {
+        ipcRenderer.removeListener("mod:config-changed", dispatchConfig);
+      }
+    };
   },
   getTelemetryStats: () => ipcRenderer.invoke("mod:telemetry:stats"),
   clearTelemetryQueue: () => ipcRenderer.invoke("mod:telemetry:clear-queue"),

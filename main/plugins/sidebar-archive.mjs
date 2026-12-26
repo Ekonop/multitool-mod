@@ -182,19 +182,26 @@ const ARCHIVE_LAYOUT = String.raw`
 `;
 
 export function transformSidebarArchiveChunk(code) {
-  const sectionSlot = /(insert\((\w[\w$]*),\s*createComponent\(Show,\s*\{\s*get when\(\)\s*\{\s*return collapseBelow\(\);)/;
+  const modern = code.includes("layout2.sidebar.sections()");
+  const bind = (source) => modern ? source.replaceAll("insert(", "insert$1(")
+    .replaceAll("layout.", "layout2.").replace("mobile || ", "") : source;
+  // The new ScrollView owns its viewport. Append inside its list, before
+  // returning it, so expanding the archive never pushes the chat list away.
+  const sectionSlot = modern
+    ? /(return (_el\$\d+);(?=\s*\}\s*\}\), null\);\s*insert\$1\(_el\$\d+, createComponent\(Show, \{\s*get when\(\) \{\s*return collapseBelow\(\);))/
+    : /(insert\((\w[\w$]*),\s*createComponent\(Show,\s*\{\s*get when\(\)\s*\{\s*return collapseBelow\(\);)/;
   const rowProps = /(get showDelete\(\)\s*\{\s*return !props\.level;\s*\},)/;
   const menuSlot = /(\}\), )(createComponent\(Show,\s*\{\s*get when\(\)\s*\{\s*return props\.showDelete;)/;
   const buttonsSlot = /(createRenderEffect\(\([^)]*\)\s*=>\s*classList\$\d+\((\w[\w$]*),\s*\{\s*\/\/ The row whose menu is open)/;
   const contextSlot = /(sessionProps:\s*\{\s*navList:\s*currentSessions,)/;
-  const layoutSlot = /const sidebarContent\s*=\s*\(mobile\)\s*=>\s*createComponent\(SidebarContent,\s*\{/;
+  const layoutSlot = /const sidebarContent\s*=\s*\((?:mobile)?\)\s*=>\s*createComponent\(\s*SidebarContent,\s*\{/;
   if (![sectionSlot, rowProps, menuSlot, buttonsSlot, contextSlot, layoutSlot].every((anchor) => anchor.test(code))) {
     return { applied: false, code };
   }
   const patched = code
-    .replace("const SidebarBody =", () => ARCHIVE_SECTION + "\nconst SidebarBody =")
+    .replace("const SidebarBody =", () => bind(ARCHIVE_SECTION) + "\nconst SidebarBody =")
     .replace(sectionSlot, (_all, start, el) =>
-      `insert(${el}, () => props.renderArchive?.(), null);\n    ${start}`)
+      `${modern ? "insert$1" : "insert"}(${el}, () => props.renderArchive?.(), null);\n    ${start}`)
     .replace(rowProps, `$1
     get archiveSession() {
       return !props.level && !props.session.parentID ? props.archiveSession : void 0;
@@ -210,7 +217,7 @@ export function transformSidebarArchiveChunk(code) {
         }
       })
     }), $2`)
-    .replace(buttonsSlot, (_all, start, el) => `insert(${el}, createComponent(Show, {
+    .replace(buttonsSlot, (_all, start, el) => `${modern ? "insert$1" : "insert"}(${el}, createComponent(Show, {
       get when() { return !props.session.parentID && props.archiveSession; },
       children: (archive) => createComponent(Tooltip, {
         get value() { return language.t("common.archive"); },
@@ -238,7 +245,7 @@ export function transformSidebarArchiveChunk(code) {
       get archiveSession() {
         if (__mtmInboxEnabled()) return (session) => void __mtmSetSessionArchived(session, Date.now());
       },`)
-    .replace(layoutSlot, (start) => ARCHIVE_LAYOUT + "\n  " + start + `
+    .replace(layoutSlot, (start) => bind(ARCHIVE_LAYOUT + "\n  " + start + `
     renderArchive: () => createComponent(Show, {
       get when() { return __mtmInboxEnabled(); },
       get children() {
@@ -254,7 +261,7 @@ export function transformSidebarArchiveChunk(code) {
           restore: (session) => __mtmSetSessionArchived(session, null)
         });
       }
-    }),`);
+    }),`));
 
   return {
     applied: true,

@@ -13,26 +13,28 @@ export function patchContextTooltip(code) {
   const edits = [
     [
       "Popover splitProps",
-      /(function Popover\(props\) \{[\s\S]{0,200}?splitProps\(props, \[[^\]]*"focusPanel")(\]\);)/,
+      /(function Popover\(props\) \{[\s\S]{0,200}?splitProps\(props, \[[^\]]*"focusPanel"(?:, "onOpenAutoFocus", "onCloseAutoFocus")?)(\]\);)/,
       `$1, "suppressAutoFocus", "onContentPointerEnter", "onContentPointerLeave"$2`
     ],
     [
       "Popover content focus & hover hooks",
-      /(onOpenAutoFocus: \(event\) => \{\r?\n\s*if \(!local\.focusPanel\) return;\r?\n\s*event\.preventDefault\(\);\r?\n\s*state2\.contentRef\?\.focus\(\{\r?\n\s*preventScroll: true\r?\n\s*\}\);\r?\n\s*\},\r?\n\s*onCloseAutoFocus: \(event\) => \{\r?\n\s*if \(state2\.dismiss === "outside"\) event\.preventDefault\(\);\r?\n\s*setState\("dismiss", null\);\r?\n\s*\},)/,
+      /(onOpenAutoFocus: \(event\) => \{\r?\n\s*(?:local\.onOpenAutoFocus\?\.\(event\);\s*)?if \((?:event\.defaultPrevented \|\| )?!local\.focusPanel\) return;\r?\n\s*event\.preventDefault\(\);\r?\n\s*state2\.contentRef\?\.focus\(\{\r?\n\s*preventScroll: true\r?\n\s*\}\);\r?\n\s*\},\r?\n\s*onCloseAutoFocus: \(event\) => \{\r?\n\s*(?:local\.onCloseAutoFocus\?\.\(event\);\s*)?if \(state2\.dismiss === "outside"\) event\.preventDefault\(\);\r?\n\s*setState\("dismiss", null\);\r?\n\s*\},)/,
       `onPointerEnter: (event) => local.onContentPointerEnter?.(event),
     onPointerLeave: (event) => local.onContentPointerLeave?.(event),
     onOpenAutoFocus: (event) => {
+      local.onOpenAutoFocus?.(event);
       if (local.suppressAutoFocus) {
         event.preventDefault();
         return;
       }
-      if (!local.focusPanel) return;
+      if (event.defaultPrevented || !local.focusPanel) return;
       event.preventDefault();
       state2.contentRef?.focus({
         preventScroll: true
       });
     },
     onCloseAutoFocus: (event) => {
+      local.onCloseAutoFocus?.(event);
       if (state2.dismiss === "outside" || local.suppressAutoFocus) event.preventDefault();
       setState("dismiss", null);
     },`

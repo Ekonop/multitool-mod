@@ -342,13 +342,8 @@ function __MtmQueuedChatList(props) {
     ],
     [
       "SessionComposerRegion hide followup dock when queuedMessagesInChat is enabled",
-      /insert\((_el\$\d+), createComponent\(Show, \{\r?\n          get when\(\) \{\r?\n            return props\.followup\?\.items\.length;\r?\n          \},\r?\n          get children\(\) \{\r?\n            return createComponent\(SessionFollowupDock,/,
-      (_m, elVar) => `insert(${elVar}, createComponent(Show, {
-          get when() {
-            return !__mtmQueuedInChat() && props.followup?.items.length;
-          },
-          get children() {
-            return createComponent(SessionFollowupDock,`
+      /return props\.followup\?\.items\.length;(?=\s*\},\s*get children\(\) \{\s*return createComponent\(SessionFollowupDock,)/,
+      "return !__mtmQueuedInChat() && props.followup?.items.length;"
     ],
     [
       "MessageTimeline render in-chat queued messages below agent turns",
@@ -372,17 +367,14 @@ function __MtmQueuedChatList(props) {
     ],
     [
       "queueFollowup stamp createdAt timestamp",
-      /const queueFollowup = \(draft2\) => \{\r?\n    setFollowup\("items", draft2\.sessionID, \(items\) => \[\.\.\.items \?\? \[\], \{\r?\n      id: Identifier\.ascending\("message"\),\r?\n      \.\.\.draft2\r?\n    \}\]\);/,
-      () => `const queueFollowup = (draft2) => {
-    setFollowup("items", draft2.sessionID, (items) => [...items ?? [], {
-      id: Identifier.ascending("message"),
-      createdAt: Date.now(),
-      ...draft2
-    }]);`
+      /const queueFollowup = \(draft2\) => (?:queueDraft\(setFollowup, draft2\)|\{\s*setFollowup\("items", draft2\.sessionID, \(items\) => \[\.\.\.items \?\? \[\], \{\s*id: Identifier\.ascending\("message"\),\s*\.\.\.draft2)/,
+      (head) => head.includes("queueDraft(")
+        ? head.replace("queueDraft(setFollowup, draft2)", "queueDraft(setFollowup, { createdAt: Date.now(), ...draft2 })")
+        : head.replace("...draft2", "createdAt: Date.now(),\n      ...draft2")
     ],
     [
       "Page pass queuedChat prop into MessageTimeline",
-      /(get messagesReady\(\) \{\r?\n                      return messagesReady\(\);\r?\n                    \},\r?\n                    anchor)/,
+      /get messagesReady\(\) \{\s*return messagesReady\(\);\s*\},(?=\s*(?:anchor|get loadIssue))/,
       (m) => `get queuedChat() {
                       return memo(() => !!(params.id && !isChildSession()))() ? {
                         items: queuedFollowups(),

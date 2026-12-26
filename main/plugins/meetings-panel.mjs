@@ -17,6 +17,7 @@ function patchIndexChunk(code) {
     return { skipped: true };
   }
 
+  const sharedPanel = code.includes("function MeetingBack()");
   const helperBlock = `
 const [__mtmMeetingsInPanel, __setMtmMeetingsInPanel] = createSignal(true);
 __subscribeMtmMeetingsPanel(__setMtmMeetingsInPanel);
@@ -440,8 +441,8 @@ if (typeof window !== "undefined") {
   const edits = [
     [
       "MementoProvider context helpers",
-      /const delay = \(ms2\) => new Promise\(\(resolve2\) => setTimeout\(resolve2, ms2\)\);/,
-      (m) => `${m}${helperBlock}`
+      /const delay(?:\$1)? = \(ms2\) => new Promise\(\(resolve2\) => setTimeout\(resolve2, ms2\)\);/,
+      (m) => `${m}${sharedPanel ? helperBlock.replaceAll("insert(", "insert$1(") : helperBlock}`
     ],
     [
       "layout sidePanelOpened/filesPanelOpened",
@@ -490,11 +491,8 @@ if (typeof window !== "undefined") {
     ],
     [
       "memento open2",
-      /const open2 = \(id2\) => \{\r?\n      if \(id2 && state2\.preferences\[id2\]\?\.unread\) preference\(id2, "unread", false\);\r?\n      track2\("workspace_opened"\);\r?\n      navigate\(`\/memento\$\{id2 \? `\?id=\$\{encodeURIComponent\(id2\)\}` : ""\}`\);\r?\n      action\(id2 \? "open" : "home", id2 \? \{\r?\n        id: id2\r?\n      \} : \{\}\);\r?\n    \};/,
-      () => `const open2 = (id2) => {
-      if (id2 && state2.preferences[id2]?.unread) preference(id2, "unread", false);
-      track2("workspace_opened");
-      if (__mtmMeetingsInPanel()) {
+      /navigate\(`\/memento\$\{id2 \? `\?id=\$\{encodeURIComponent\(id2\)\}` : ""\}`\);/,
+      (navigate) => `if (__mtmMeetingsInPanel()) {
         __setMtmMeetingsRoute({ id: id2 || void 0, recording: false });
         if (location2.pathname === "/memento") {
           __mtmPendingOpenMeetings = true;
@@ -503,12 +501,8 @@ if (typeof window !== "undefined") {
           __mtmTriggerMeetingsPanelOpen();
         }
       } else {
-        navigate(\`/memento\${id2 ? \`?id=\${encodeURIComponent(id2)}\` : ""}\`);
-      }
-      action(id2 ? "open" : "home", id2 ? {
-        id: id2
-      } : {});
-    };`
+        ${navigate}
+      }`
     ],
     [
       "memento record start navigation",
@@ -582,21 +576,9 @@ if (typeof window !== "undefined") {
     ],
     [
       "Meeting missing/remove panel support",
-      /function Meeting\(props\) \{\r?\n  const memento = useMemento\(\);\r?\n  const dialog = useDialog\(\);\r?\n  const navigate = useNavigate\(\);\r?\n  const tab = \(\) => memento\.state\.tab;\r?\n  const meeting = \(\) => memento\.library\.meetings\.find\(\(item2\) => item2\.id === props\.id\);\r?\n  const missing = createMemo\(\(\) => memento\.library\.loaded && !meeting\(\)\);\r?\n  createEffect\(\(\) => \{\r?\n    if \(!missing\(\)\) return;\r?\n    void memento\.refreshLibrary\(\)\.then\(\(\) => \{\r?\n      if \(missing\(\)\) navigate\("\/memento"\);\r?\n    \}\);\r?\n  \}\);/,
-      () => `function Meeting(props) {
-  const __mtmPanel = useContext(__MtmMeetingsPanelCtx);
-  const memento = useMemento();
-  const dialog = useDialog();
-  const navigate = useNavigate();
-  const tab = () => memento.state.tab;
-  const meeting = () => memento.library.meetings.find((item2) => item2.id === props.id);
-  const missing = createMemo(() => memento.library.loaded && !meeting());
-  createEffect(() => {
-    if (!missing()) return;
-    void memento.refreshLibrary().then(() => {
-      if (missing()) __mtmGoMeetingsList(navigate, __mtmPanel);
-    });
-  });`
+      /function Meeting\(props\) \{[\s\S]{1,840}?if \(missing\(\)\) navigate\("\/memento"\);/,
+      (block) => block.replace("function Meeting(props) {", "function Meeting(props) {\n  const __mtmPanel = useContext(__MtmMeetingsPanelCtx);")
+        .replace('navigate("/memento")', "__mtmGoMeetingsList(navigate, __mtmPanel)")
     ],
     [
       "Meeting delete navigation",
@@ -607,11 +589,8 @@ if (typeof window !== "undefined") {
     ],
     [
       "Recording end navigation",
-      /function Recording\(\) \{\r?\n  const memento = useMemento\(\);\r?\n  const navigate = useNavigate\(\);/,
-      () => `function Recording() {
-  const __mtmPanel = useContext(__MtmMeetingsPanelCtx);
-  const memento = useMemento();
-  const navigate = useNavigate();`
+      /function Recording\(\) \{/,
+      (start) => `${start}\n  const __mtmPanel = useContext(__MtmMeetingsPanelCtx);`
     ],
     [
       "Recording end redirect",
@@ -640,8 +619,8 @@ if (typeof window !== "undefined") {
     ],
     [
       "MementoHeader list actions visibility",
-      /return memo\$1\(\(\) => !!memento\.visible\(\)\)\(\) && !meeting\(\);/,
-      () => `return memo$1(() => !!__mtmHeaderVisible())() && !meeting();`
+      /return memo\$[12]\(\(\) => !!memento\.visible\(\)\)\(\) && !meeting\(\);/,
+      (m) => m.replace("memento.visible()", "__mtmHeaderVisible()")
     ],
     [
       "MementoTitle panel support",
@@ -661,19 +640,33 @@ if (typeof window !== "undefined") {
     ],
     [
       "MementoTitle visible guard",
-      /return memo\$1\(\(\) => !!memento\.state\.available\)\(\) && memento\.visible\(\);/,
-      () => `return memo$1(() => !!memento.state.available)() && __mtmTitleVisible();`
+      /return memo\$[12]\(\(\) => !!memento\.state\.available\)\(\) && memento\.visible\(\);/,
+      (m) => m.replace("memento.visible()", "__mtmTitleVisible()")
     ],
-    [
-      "MementoTitle back from recording",
-      /back\(translate\$2\("meetings\.back\.list"\), \(\) => navigate\("\/memento"\)\)\), (\(\(\) => \{\r?\n\s*var _el\$\d+ = _tmpl\$\d+(?:\$\d+)?\(\))/,
-      (_m, tail) => `back(translate$2("meetings.back.list"), () => __mtmGoMeetingsList(navigate, __mtmPanel))), ${tail}`
-    ],
-    [
-      "MementoTitle back from meeting",
-      /children: \(current2\) => \[memo\$1\(\(\) => back\(translate\$2\("meetings\.back\.list"\), \(\) => navigate\("\/memento"\)\)\), createComponent\(MeetingSwitcher,/,
-      () => `children: (current2) => [memo$1(() => back(translate$2("meetings.back.list"), () => __mtmGoMeetingsList(navigate, __mtmPanel))), createComponent(MeetingSwitcher,`
-    ],
+    ...(sharedPanel ? [
+      [
+        "MeetingBack panel navigation",
+        /function MeetingBack\(\) \{[\s\S]{1,850}?onClick: \(\) => navigate\("\/memento"\)/,
+        (block) => block.replace("function MeetingBack() {", "function MeetingBack() {\n  const __mtmPanel = useContext(__MtmMeetingsPanelCtx);")
+          .replace('navigate("/memento")', "__mtmGoMeetingsList(navigate, __mtmPanel)")
+      ],
+      [
+        "Meeting breadcrumb panel navigation",
+        /const back = \(\) => \(\(\) => \{[\s\S]{1,470}?createComponent\(CrumbHome,[\s\S]{1,340}?onClick: \(\) => navigate\("\/memento"\)/,
+        (block) => block.replace('navigate("/memento")', "__mtmGoMeetingsList(navigate, __mtmPanel)")
+      ]
+    ] : [
+      [
+        "MementoTitle back from recording",
+        /back\(translate\$2\("meetings\.back\.list"\), \(\) => navigate\("\/memento"\)\)\), (\(\(\) => \{\r?\n\s*var _el\$\d+ = _tmpl\$\d+(?:\$\d+)?\(\))/,
+        (_m, tail) => `back(translate$2("meetings.back.list"), () => __mtmGoMeetingsList(navigate, __mtmPanel))), ${tail}`
+      ],
+      [
+        "MementoTitle back from meeting",
+        /children: \(current2\) => \[memo\$1\(\(\) => back\(translate\$2\("meetings\.back\.list"\), \(\) => navigate\("\/memento"\)\)\), createComponent\(MeetingSwitcher,/,
+        () => `children: (current2) => [memo$1(() => back(translate$2("meetings.back.list"), () => __mtmGoMeetingsList(navigate, __mtmPanel))), createComponent(MeetingSwitcher,`
+      ],
+    ]),
     [
       "MementoSidebarRow root tag",
       /(function MementoSidebarRow\(\) \{[\s\S]{0,600}?var (_el\$\d+) = _tmpl\$\d+(?:\$\d+)?\(\), (_el\$\d+) = \2\.firstChild, (_el\$\d+) = \3\.firstChild, (_el\$\d+) = \4\.firstChild, (_el\$\d+) = \5\.nextSibling;)/,
@@ -705,6 +698,14 @@ if (typeof window !== "undefined") {
 }
 
 function patchSessionChunk(code) {
+  if (code.includes("return createComponent(SidePanel, {")) {
+    return applyEdits(code, [[
+      "SessionHeader meetings toggle",
+      /(insert\((_el\$\d+), createComponent\(FilesPanelToggle, \{\}\), null\);)/,
+      (_, files, el) => `${files}
+    insert(${el}, createComponent(window.__mtmMeetings.Toggle, { get view() { return view(); } }), null);`
+    ]]);
+  }
   if (!code.includes("function SessionSidePanel(") || !code.includes("function SessionHeader(")) {
     return { skipped: true };
   }
@@ -798,6 +799,31 @@ function patchSessionChunk(code) {
 }
 
 function patchHomeChunk(code) {
+  if (code.includes("function HomeWithBrowser(") && code.includes("createComponent(ChatWithPanel,")) {
+    return applyEdits(code, [
+      [
+        "Home meetings view",
+        /if \(!platform\.browser \|\| !server\.isLocal\(\) \|\| !props\.directory \|\| !key\) return void 0;/,
+        () => `if (!platform.browser || !server.isLocal() || !props.directory || !key) {
+      if (!window.__mtmMeetings?.isEnabled?.()) return;
+      return { key: "__mtm_home__", view: layout.view("__mtm_home__") };
+    }`
+      ],
+      [
+        "Home meetings toggle",
+        /children: \(home\) => (createComponent\(BrowserPanelToggle, \{[\s\S]{1,200}?surface: "home"\s*\}\))/,
+        (_, toggle) => `children: (home) => [
+      home().directory ? ${toggle} : null,
+      createComponent(window.__mtmMeetings.Toggle, { get view() { return home().view; } })
+    ]`
+      ],
+      [
+        "Home panel visibility",
+        /return draft\(\)\?\.view\.browserPanel\.opened\(\) \?\? false;/,
+        "return draft()?.view.sidePanel.opened() ?? false;"
+      ]
+    ]);
+  }
   if (!code.includes("function HomeWithBrowser(") || !code.includes("function Panel(")) {
     return { skipped: true };
   }

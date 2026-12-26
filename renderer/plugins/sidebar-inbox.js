@@ -2112,8 +2112,10 @@ export function initSidebarInbox() {
 
     for (const scroll of scrolls) {
       const topBarInScroll = scroll.querySelector('[data-mtm-inbox-bar="true"]');
-      const hasTopBar = Boolean(topBarInScroll || scroll.parentElement?.querySelector('[data-mtm-inbox-bar="true"]'));
-      let section = scroll.querySelector("[data-mtm-inbox-drafts]");
+      const sidebar = scroll.closest?.('[data-component="sidebar"]') ?? scroll.parentElement;
+      const hasTopBar = Boolean(topBarInScroll || sidebar?.querySelector('[data-mtm-inbox-bar="true"]'));
+      const list = scroll.querySelector('[data-slot="sidebar-list"]') ?? scroll;
+      let section = list.querySelector("[data-mtm-inbox-drafts]");
 
       if (!hasTopBar || unsentDrafts.length === 0) {
         if (section) section.remove();
@@ -2124,9 +2126,9 @@ export function initSidebarInbox() {
         section = document.createElement("div");
         section.className = "mtm-inbox-drafts-section";
         section.setAttribute("data-mtm-inbox-drafts", "true");
-        scroll.insertBefore(section, topBarInScroll ? topBarInScroll.nextSibling : scroll.firstChild);
-      } else if (topBarInScroll ? section.previousElementSibling !== topBarInScroll : scroll.firstElementChild !== section) {
-        scroll.insertBefore(section, topBarInScroll ? topBarInScroll.nextSibling : scroll.firstChild);
+        list.insertBefore(section, topBarInScroll ? topBarInScroll.nextSibling : list.firstChild);
+      } else if (topBarInScroll ? section.previousElementSibling !== topBarInScroll : list.firstElementChild !== section) {
+        list.insertBefore(section, topBarInScroll ? topBarInScroll.nextSibling : list.firstChild);
       }
 
       const sig = unsentDrafts

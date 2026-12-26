@@ -12,6 +12,25 @@
  *   expanded side panel mode, and Split View compatibility.
  */
 
+export function syncSidePanelWidth(shell, header, hasContent, bar, parts) {
+  // Since 20261225 the app updates each marked element inside the shell.
+  // The titlebar and the columns we moved into it are outside that shell.
+  const perElement = header?.hasAttribute("data-side-panel-width");
+  const source = perElement ? header : shell;
+  const width = Number.parseFloat(source.style.getPropertyValue("--session-side-panel")) || 0;
+  const docked = hasContent && (width > 0 || shell.hasAttribute("data-side-panel-expanded"));
+  const mainWidth = shell.clientWidth;
+  const snapped = mainWidth > 0 ? Math.round(mainWidth) - Math.round(mainWidth - width) : Math.round(width);
+  const value = docked ? `${Math.max(0, snapped)}px` : "0px";
+  // Older builds inherit this property. Don't leave overrides on their
+  // native columns when switching to split view or disabling the titlebar.
+  bar.style.setProperty("--session-side-panel", value);
+  if (perElement) {
+    for (const part of parts) part?.style.setProperty("--session-side-panel", value);
+  }
+  return docked;
+}
+
 export function initUnifiedTitlebar() {
   if (window.__multitoolModUnifiedTitlebarInit) return;
   window.__multitoolModUnifiedTitlebarInit = true;
@@ -40,6 +59,7 @@ export function initUnifiedTitlebar() {
 
   const areaObserver = new MutationObserver(() => syncGeometry());
   const shellObserver = new MutationObserver(() => syncGeometry());
+  const headerObserver = new MutationObserver(() => syncGeometry());
   const sidePanelTopObserver = new MutationObserver(() => syncGeometry());
   const titlebarSlotObserver = new MutationObserver(() => syncGeometry());
   const resizeObserver =
@@ -117,6 +137,7 @@ export function initUnifiedTitlebar() {
   }
 
   function restoreMovedColumns() {
+    headerObserver.disconnect();
     const header = originalHeader && originalHeader.isConnected ? originalHeader : null;
     const cols = [
       movedSidePanelTopWrap,
@@ -289,6 +310,7 @@ export function initUnifiedTitlebar() {
     if (!cols) return;
 
     originalHeader = header;
+    headerObserver.observe(header, { attributes: true, attributeFilter: ["style"] });
     movedLeftCol = cols.leftCol;
     movedCenterCol = cols.centerCol;
     movedRightCol = cols.rightCol;
@@ -374,23 +396,13 @@ export function initUnifiedTitlebar() {
         childList: true
       });
 
-      const rawSidePanelWidth = mainShell.style.getPropertyValue("--session-side-panel")?.trim() || "0px";
-      const sidePanelWidth = Number.parseFloat(rawSidePanelWidth) || 0;
-      const mainWidth = mainShell.clientWidth;
-      const snappedSidePanelWidth =
-        sidePanelWidth > 0 && mainWidth > 0
-          ? Math.max(0, Math.round(mainWidth) - Math.round(mainWidth - sidePanelWidth))
-          : Math.round(sidePanelWidth);
       const sidePanelExpanded = mainShell.hasAttribute("data-side-panel-expanded");
       const sidePanelResizing = mainShell.hasAttribute("data-side-panel-resizing");
       const sidePanelEdgeHover = mainShell.hasAttribute("data-side-panel-edge");
       const sidePanelHasContent = Boolean(!splitOpen && sidePanelTop && sidePanelTop.childElementCount > 0);
-      const sidePanelDocked = Boolean(sidePanelHasContent && (sidePanelWidth > 0 || sidePanelExpanded));
-
-      unifiedBar.style.setProperty(
-        "--session-side-panel",
-        sidePanelDocked && snappedSidePanelWidth > 0 ? `${snappedSidePanelWidth}px` : "0px"
-      );
+      const sidePanelDocked = syncSidePanelWidth(mainShell, header, sidePanelHasContent, unifiedBar, [
+        unifiedContent, movedSidePanelTopWrap, movedSidePanelEdge
+      ]);
       unifiedBar.toggleAttribute("data-mtm-side-panel-docked", sidePanelDocked);
       unifiedBar.toggleAttribute("data-side-panel-expanded", sidePanelHasContent && sidePanelExpanded);
       unifiedBar.toggleAttribute("data-side-panel-resizing", sidePanelResizing);

@@ -738,6 +738,7 @@ function __MtmTurnTimeline(props) {
                     insert(
                       panel,
                       createComponent(AssistantParts, {
+                        get turnMessages() { return props.turnMessages; },
                         get messages() {
                           return props.messages;
                         },
@@ -836,6 +837,7 @@ function __MtmTurnTimeline(props) {
                     insert(
                       panel,
                       createComponent(AssistantParts, {
+                        get turnMessages() { return props.turnMessages; },
                         get messages() {
                           return props.messages;
                         },
@@ -889,6 +891,7 @@ function __MtmTurnTimeline(props) {
               insert(
                 box,
                 createComponent(AssistantParts, {
+                  get turnMessages() { return props.turnMessages; },
                   get messages() {
                     return props.messages;
                   },
@@ -963,55 +966,8 @@ function __MtmTurnTimeline(props) {
 }
 `;
 
-  const edits = [
-    [
-      "inject __MtmTurnTimeline helpers before SessionTurn",
-      /function SessionTurn\(props\) \{/,
-      (m) => `${helperBlock}\n${m}`
-    ],
-    [
-      "replace thinkingLayerPartIDs with chronological timeline split",
-      /const thinkingLayerPartIDs = createMemo\(\(\) => \{\r?\n    const ids = \/\* @__PURE__ \*\/ new Set\(\);\r?\n    const entries = assistantPartEntries\(\);\r?\n    const latest = latestTextMessageID\(entries\.map\(\(entry\) => entry\.part\), ultraCoordinator\(\) \? \{\r?\n      messages: assistantMessages\(\),\r?\n      working: working\(\)\r?\n    \} : void 0\);\r?\n    const showReasoning = showReasoningSummaries\(\);\r?\n    for \(const \{\r?\n      part\r?\n    \} of entries\) \{\r?\n      if \(isThinkingLayerPart\(part\)\) \{\r?\n        if \(!isMemoryChipPart\(part\) && renderable\(part, showReasoning\)\) ids\.add\(part\.id\);\r?\n        continue;\r?\n      \}\r?\n      if \(part\.type === "text" && part\.text\?\.trim\(\) && part\.messageID !== latest\) ids\.add\(part\.id\);\r?\n    \}\r?\n    return ids;\r?\n  \}\);/,
-      () => `const __mtmTurnTimeline = createMemo(() => {
-    const entries = assistantPartEntries();
-    const isUltra = ultraCoordinator();
-    const latestUltra = isUltra ? latestTextMessageID(entries.map((entry) => entry.part), {
-      messages: assistantMessages(),
-      working: working()
-    }) : void 0;
-    const hasPlan = !working() && entries.some(({ part: p }) =>
-      p.type === "tool" &&
-      (p.tool === "todowrite" || p.tool === "todoupdate") &&
-      p.state?.status === "completed" &&
-      Array.isArray(p.state?.metadata?.todos) &&
-      p.state.metadata.todos.length > 0
-    );
-    return __mtmBuildTurnTimeline(entries, {
-      messages: assistantMessages(),
-      showReasoning: showReasoningSummaries(),
-      ultraCoordinator: isUltra,
-      latestUltraMessageID: latestUltra,
-      hasPlan
-    });
-  });
-  const thinkingLayerPartIDs = createMemo(() => __mtmTurnTimeline().thinkingIDs);`
-    ],
-    [
-      "account for orphan visualizations in assistantDerived",
-      /return \{\r?\n      answer,\r?\n      assistantContent,\r?\n      awaitingQuestion,\r?\n      declined,\r?\n      toolActive\r?\n    \};/,
-      () => `const hasOrphanViz = __mtmTurnTimeline().hasOrphanViz;
-    return {
-      answer: answer || hasOrphanViz,
-      assistantContent: assistantContent || hasOrphanViz,
-      awaitingQuestion,
-      declined,
-      toolActive
-    };`
-    ],
-    [
-      "render status header and chronological separated timeline in SessionTurn",
-      /insert\((_el\$\d+), createComponent\(Show, \{\r?\n          get when\(\) \{\r?\n            return showThinkingDropdown\(\);\r?\n          \},[\s\S]*?includePart: isAssistantContentPart\r?\n            \}\)\);\r?\n            createRenderEffect\(\(\) => setAttribute\(_el\$\d+, "aria-hidden", working\(\)\)\);\r?\n            return _el\$\d+;\r?\n          \}\r?\n        \}\), null\);/,
-      (_m, elVar) => `insert(${elVar}, createComponent(Show, {
+  const segmented = code.includes("use(setAnswerNode,");
+  const status = `createComponent(Show, {
           get when() {
             return showThinkingDropdown();
           },
@@ -1025,6 +981,7 @@ function __MtmTurnTimeline(props) {
             });
             insert(statusWrap, createComponent(ThinkingStatus, {
               summary: true,
+              ${segmented ? "get toolsFailed() { return allToolsFailed(); }," : ""}
               get interrupted() {
                 return interrupted$1();
               },
@@ -1032,7 +989,7 @@ function __MtmTurnTimeline(props) {
                 return working();
               },
               get createdAt() {
-                return message()?.time.created;
+                return ${segmented ? "clockStart()" : "message()?.time.created"};
               },
               get durationMs() {
                 return turnDurationMs();
@@ -1050,7 +1007,7 @@ function __MtmTurnTimeline(props) {
                 return props.showActivity;
               }
             }), null);
-            insert(statusWrap, createComponent(Show, {
+            ${segmented ? "" : `insert(statusWrap, createComponent(Show, {
               get when() {
                 return working() && !props.hideThinkingSeparator;
               },
@@ -1059,11 +1016,11 @@ function __MtmTurnTimeline(props) {
                   "class": "mt-4"
                 });
               }
-            }), null);
+            }), null);`}
             return statusWrap;
           }
-        }), null);
-        insert(${elVar}, createComponent(Show, {
+        })`;
+  const timeline = `createComponent(Show, {
           get when() {
             return assistantMessages().length > 0 && __mtmTurnTimeline().segments.length > 0;
           },
@@ -1081,6 +1038,7 @@ function __MtmTurnTimeline(props) {
               get messages() {
                 return assistantMessages();
               },
+              ${segmented ? "get turnMessages() { return index2().turns.get(props.messageID)?.assistants; }," : ""}
               get turnParts() {
                 return parts();
               },
@@ -1107,8 +1065,75 @@ function __MtmTurnTimeline(props) {
               }
             });
           }
-        }), null);`
-    ]
+        })`;
+  // Segmented turns return an array. Keep the native compaction and error
+  // components, connector context and read observer when replacing the timeline.
+  const renderTurn = segmented ? [
+    "segmented turn timeline",
+    /return \[createComponent\(Show, \{\s*get when\(\) \{\s*return showThinkingDropdown\(\);[\s\S]{1,14000}?(createComponent\(Show, \{\s*get when\(\) \{\s*return stage\(\)\.compaction\?\.id;[\s\S]{1,1100}?\}\))\][\s\S]{1,125}?(createComponent\(Show, \{\s*get when\(\) \{\s*return errorDetail\(\);[\s\S]{1,1600}?\}\)), null\);\s*return _el\$\d+;[\s\S]{1,2500}?includePart: isAssistantContentPart[\s\S]{1,320}?return _el\$\d+;\s*\}\s*\}\),(?= createComponent\(Show,)/,
+    (_, compaction, errorDetail) => `return [
+    ${status},
+    createComponent(Index, { get each() { return stages(); }, children: (stage) => ${compaction} }),
+    ${errorDetail},
+    createComponent(AnswerAddon.Provider, {
+      value: connectorCard,
+      get children() {
+        const container = document.createElement("div");
+        container.className = "flex flex-col min-w-0";
+        setAnswerNode(container);
+        insert(container, ${timeline}, null);
+        return container;
+      }
+    }),`
+  ] : [
+    "chronological timeline in SessionTurn",
+    /insert\((_el\$\d+), createComponent\(Show, \{\r?\n          get when\(\) \{\r?\n            return showThinkingDropdown\(\);\r?\n          \},[\s\S]*?includePart: isAssistantContentPart\r?\n            \}\)\);\r?\n            createRenderEffect\(\(\) => setAttribute\(_el\$\d+, "aria-hidden", working\(\)\)\);\r?\n            return _el\$\d+;\r?\n          \}\r?\n        \}\), null\);/,
+    (_, el) => `insert(${el}, ${status}, null);
+        insert(${el}, ${timeline}, null);`
+  ];
+
+  const edits = [
+    [
+      "inject __MtmTurnTimeline helpers before SessionTurn",
+      /function SessionTurn\(props\) \{/,
+      (m) => `${helperBlock}\n${m}`
+    ],
+    [
+      "replace thinkingLayerPartIDs with chronological timeline split",
+      /const thinkingLayerPartIDs = createMemo\(\(\) => \{\s*const ids = [\s\S]{1,1400}?return ids;\s*\}\);(?=\s*const isThinkingTimelinePart)/,
+      () => `const __mtmTurnTimeline = createMemo(() => {
+    const entries = assistantPartEntries();
+    const isUltra = ultraCoordinator();
+    const latestUltra = isUltra ? latestTextMessageID(entries.map((entry) => entry.part), {
+      messages: assistantMessages(),
+      working: working()
+    }) : void 0;
+    const hasPlan = !working() && entries.some(({ part: p }) =>
+      p.type === "tool" &&
+      (p.tool === "todowrite" || p.tool === "todoupdate") &&
+      p.state?.status === "completed" &&
+      Array.isArray(p.state?.metadata?.todos) &&
+      p.state.metadata.todos.length > 0
+    );
+    return __mtmBuildTurnTimeline(entries, {
+      messages: assistantMessages(),
+      showReasoning: showReasoningSummaries(),
+      ultraCoordinator: isUltra,
+      latestUltraMessageID: latestUltra,
+      hasPlan
+    });
+  });
+  const thinkingLayerPartIDs = createMemo(() => __mtmTurnTimeline().thinkingIDs);`
+    ],
+    [
+      "account for orphan visualizations in assistantDerived",
+      /return \{\s*answer,(\s*finalText,)?\s*assistantContent,(?=\s*awaitingQuestion,)/,
+      (_, finalText = "") => `const hasOrphanViz = __mtmTurnTimeline().hasOrphanViz;
+    return {
+      answer: answer || hasOrphanViz,${finalText}
+      assistantContent: assistantContent || hasOrphanViz,`
+    ],
+    renderTurn
   ];
 
   const res = applyEdits(code, edits);

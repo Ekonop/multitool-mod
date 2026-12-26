@@ -71,7 +71,7 @@ function readAsarAsset(asarPath, matcher) {
     fs.readSync(fd, jsonBuf, 0, jsonSize, 16);
     const tree = JSON.parse(jsonBuf.toString("utf8"));
     const assets = tree?.files?.out?.files?.renderer?.files?.assets?.files ?? {};
-    const name = Object.keys(assets).find((k) => matcher(k, assets[k]));
+    const name = Object.keys(assets).sort((a, b) => assets[b].size - assets[a].size).find((k) => matcher(k, assets[k]));
     if (!name) return null;
     const node = assets[name];
     const buf = Buffer.alloc(node.size);
@@ -218,7 +218,7 @@ test("all project-icon and sidebar-inbox chunk patches apply cleanly to stock ap
   assert.ok(idx, "index bundle found");
   const inboxRes = transformSidebarInboxChunk(idx.code);
   assert.equal(inboxRes.applied, true, inboxRes.note);
-  assert.match(inboxRes.note, /listedInSidebar foldedPathKey/);
+  assert.match(inboxRes.code, /function listedInSidebar\([^)]*\) \{[^}]+foldedPathKey\(chat\.directory\)[^}]+foldedPathKey\(project\.worktree\)/);
   assert.match(inboxRes.code, /editProject:\s*\(directory\)/);
   assert.match(inboxRes.code, /session\.header\.open\.copyPath/);
   assert.match(inboxRes.code, /get copyPath\(\)/);
@@ -237,7 +237,7 @@ test("all project-icon and sidebar-inbox chunk patches apply cleanly to stock ap
   checkValidEsmSyntax(sessIconRes.code, "session-patched");
 
   // 3) home-*.js: recent projects icon
-  const home = readAsarAsset(asarPath, (k) => /^home-[^/]+\.js$/.test(k));
+  const home = readAsarAsset(asarPath, (k) => /^home-[\w-]{8}\.js$/.test(k));
   assert.ok(home, "home bundle found");
   const homeIconRes = transformHomeProjectIconChunk(home.code);
   assert.equal(homeIconRes.applied, true, homeIconRes.note);

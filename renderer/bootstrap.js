@@ -2,6 +2,7 @@ import { initSettingsHost, registerSettingsSection, selectSettingsTab } from "./
 import { createTelemetrySettingsSection } from "./plugins/telemetry-settings.js";
 import { createWindowIconSettingsSection, initWindowIconSync } from "./plugins/window-icon-settings.js";
 import {
+  createAreaCaptureBehaviorSettingsSection,
   createContextTooltipBehaviorSettingsSection,
   createDevtoolsSettingsSection,
   createMeetingsBehaviorSettingsSection,
@@ -43,6 +44,7 @@ function bootstrapRenderer() {
   registerSettingsSection(createQueuedMessagesBehaviorSettingsSection());
   registerSettingsSection(createContextTooltipBehaviorSettingsSection());
   registerSettingsSection(createModelPickerBehaviorSettingsSection());
+  registerSettingsSection(createAreaCaptureBehaviorSettingsSection());
   registerSettingsSection(createDevtoolsSettingsSection());
   initSettingsHost();
   initUpdateToast();

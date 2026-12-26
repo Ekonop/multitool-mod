@@ -107,8 +107,9 @@ export function transformThemeBundle(code) {
   const setStoreVar = storeDeclMatch ? storeDeclMatch[2] : "setStore2";
 
   let loadFn = "load2";
+  const nextId = /const next2 = \w+\(\);\s*const hit = store2\.themes\[next2\]/.test(code) ? "next2" : "next";
   const loadDefRe = new RegExp(
-    `(const\\s+(load(?:\\$\\d+|\\d*))\\s*=\\s*\\(\\s*([A-Za-z_$][\\w$]*)\\s*\\)\\s*=>\\s*\\{\\s*const\\s+next\\s*=\\s*)${normEsc}\\(\\)`
+    `(const\\s+(load(?:\\$\\d+|\\d*))\\s*=\\s*\\(\\s*([A-Za-z_$][\\w$]*)\\s*\\)\\s*=>\\s*\\{\\s*const\\s+${nextId}\\s*=\\s*)${normEsc}\\(\\)`
   );
   const loadMatch = patched.match(loadDefRe);
   if (loadMatch) {
@@ -119,10 +120,10 @@ export function transformThemeBundle(code) {
     patched = patched.replace(loadDefRe, (_full, p1) => `${p1}${normFn}(${loadParam})`);
 
     const onStorageRe = new RegExp(
-      `(setStore\\d*\\("themeId",\\s*next\\);\\s*void\\s+)${loadEsc}\\(\\)(\\.then\\(\\(theme\\)\\s*=>\\s*\\{\\s*if\\s*\\(!theme\\s*\\|\\|\\s*store\\d*\\.themeId\\s*!==\\s*next\\))`
+      `(setStore\\d*\\("themeId",\\s*${nextId}\\);\\s*void\\s+)${loadEsc}\\(\\)(\\.then\\(\\(theme\\)\\s*=>\\s*\\{\\s*if\\s*\\(!theme\\s*\\|\\|\\s*store\\d*\\.themeId\\s*!==\\s*${nextId}\\))`
     );
     if (onStorageRe.test(patched)) {
-      patched = patched.replace(onStorageRe, (_full, p1, p2) => `${p1}${loadFn}(next)${p2}`);
+      patched = patched.replace(onStorageRe, (_full, p1, p2) => `${p1}${loadFn}(${nextId})${p2}`);
     } else {
       missing.push("onStorage");
     }
@@ -137,19 +138,19 @@ export function transformThemeBundle(code) {
     }
 
     const setThemeRe = new RegExp(
-      `(const\\s+setTheme\\s*=\\s*\\(\\s*([A-Za-z_$][\\w$]*)\\s*\\)\\s*=>\\s*\\{\\s*const\\s+next\\s*=\\s*)${normEsc}\\(\\)([\\s\\S]*?void\\s+)${loadEsc}\\(\\)(\\.then\\(\\(theme\\)\\s*=>\\s*\\{\\s*if\\s*\\(!theme\\s*\\|\\|\\s*store\\d*\\.themeId\\s*!==\\s*next\\))`
+      `(const\\s+setTheme\\s*=\\s*\\(\\s*([A-Za-z_$][\\w$]*)\\s*\\)\\s*=>\\s*\\{\\s*const\\s+${nextId}\\s*=\\s*)${normEsc}\\(\\)([\\s\\S]*?void\\s+)${loadEsc}\\(\\)(\\.then\\(\\(theme\\)\\s*=>\\s*\\{\\s*if\\s*\\(!theme\\s*\\|\\|\\s*store\\d*\\.themeId\\s*!==\\s*${nextId}\\))`
     );
     if (setThemeRe.test(patched)) {
-      patched = patched.replace(setThemeRe, (_full, p1, argName, p3, p4) => `${p1}${normFn}(${argName})${p3}${loadFn}(next)${p4}`);
+      patched = patched.replace(setThemeRe, (_full, p1, argName, p3, p4) => `${p1}${normFn}(${argName})${p3}${loadFn}(${nextId})${p4}`);
     } else {
       missing.push("setTheme");
     }
 
     const previewThemeRe = new RegExp(
-      `(previewTheme:\\s*\\(\\s*([A-Za-z_$][\\w$]*)\\s*\\)\\s*=>\\s*\\{\\s*const\\s+next\\s*=\\s*)${normEsc}\\(\\)([\\s\\S]*?void\\s+)${loadEsc}\\(\\)(\\.then\\(\\(theme\\)\\s*=>\\s*\\{\\s*if\\s*\\(!theme\\s*\\|\\|\\s*store\\d*\\.previewThemeId\\s*!==\\s*next\\))`
+      `(previewTheme:\\s*\\(\\s*([A-Za-z_$][\\w$]*)\\s*\\)\\s*=>\\s*\\{\\s*const\\s+${nextId}\\s*=\\s*)${normEsc}\\(\\)([\\s\\S]*?void\\s+)${loadEsc}\\(\\)(\\.then\\(\\(theme\\)\\s*=>\\s*\\{\\s*if\\s*\\(!theme\\s*\\|\\|\\s*store\\d*\\.previewThemeId\\s*!==\\s*${nextId}\\))`
     );
     if (previewThemeRe.test(patched)) {
-      patched = patched.replace(previewThemeRe, (_full, p1, argName, p3, p4) => `${p1}${normFn}(${argName})${p3}${loadFn}(next)${p4}`);
+      patched = patched.replace(previewThemeRe, (_full, p1, argName, p3, p4) => `${p1}${normFn}(${argName})${p3}${loadFn}(${nextId})${p4}`);
     } else {
       missing.push("previewTheme");
     }

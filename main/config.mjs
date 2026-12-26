@@ -134,6 +134,7 @@ export const DEFAULT_CONFIG = Object.freeze({
     meetingsInSidePanel: true,
     unifiedRightPanel: true,
     queuedMessagesInChat: true,
+    areaCapture: true,
     modelPicker: true
   },
   appearance: {
@@ -224,6 +225,9 @@ function normalizeConfig(raw) {
   }
   if (typeof raw.behavior?.queuedMessagesInChat === "boolean") {
     base.behavior.queuedMessagesInChat = raw.behavior.queuedMessagesInChat;
+  }
+  if (typeof raw.behavior?.areaCapture === "boolean") {
+    base.behavior.areaCapture = raw.behavior.areaCapture;
   }
   if (typeof raw.behavior?.modelPicker === "boolean") {
     base.behavior.modelPicker = raw.behavior.modelPicker;

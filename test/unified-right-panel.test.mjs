@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 
 import { createMeetingsPanelPlugin } from "../main/plugins/meetings-panel.mjs";
 import { createUnifiedRightPanelPlugin } from "../main/plugins/unified-right-panel.mjs";
+import { syncSidePanelWidth } from "../renderer/plugins/unified-titlebar.js";
 import {
   hasOpenBlockingDialog,
   isUnifiedRightPanelToggleShortcut
@@ -27,7 +28,7 @@ function readAsarIndexBundle(asarPath) {
     fs.readSync(fd, jsonBuf, 0, jsonSize, 16);
     const tree = JSON.parse(jsonBuf.toString("utf8"));
     const assets = tree?.files?.out?.files?.renderer?.files?.assets?.files ?? {};
-    const name = Object.keys(assets).find((k) => /^index-[^/]+\.js$/.test(k) && assets[k].size > 100000);
+    const name = Object.keys(assets).sort((a, b) => assets[b].size - assets[a].size).find((k) => /^index-[^/]+\.js$/.test(k) && assets[k].size > 100000);
     if (!name) return null;
     const node = assets[name];
     const buf = Buffer.alloc(node.size);
@@ -37,6 +38,28 @@ function readAsarIndexBundle(asarPath) {
     fs.closeSync(fd);
   }
 }
+
+test("docked tabs, titlebar content and divider follow the header width on 20261225", () => {
+  const width = "--session-side-panel";
+  const element = () => {
+    const values = new Map();
+    return { style: { getPropertyValue: values.get.bind(values), setProperty: values.set.bind(values) } };
+  };
+  const shell = { ...element(), clientWidth: 1016, hasAttribute: () => false };
+  const header = { ...element(), hasAttribute: (name) => name === "data-side-panel-width" };
+  const bar = element();
+  const parts = [element(), element(), element()];
+  for (const px of [508, 425, 0]) {
+    header.style.setProperty(width, px + "px");
+    assert.equal(syncSidePanelWidth(shell, header, true, bar, parts), px > 0);
+    for (const part of [bar, ...parts]) assert.equal(part.style.getPropertyValue(width), px + "px");
+  }
+  shell.style.setProperty(width, "480px");
+  const legacyTop = element();
+  assert.equal(syncSidePanelWidth(shell, null, true, bar, [legacyTop]), true);
+  assert.equal(bar.style.getPropertyValue(width), "480px");
+  assert.equal(legacyTop.style.getPropertyValue(width), undefined);
+});
 
 test("isUnifiedRightPanelToggleShortcut matches Ctrl+Alt+B (and Cmd+Opt+B on macOS) layout-independently", () => {
   assert.equal(

@@ -33,12 +33,12 @@ function patchSidebarEdge(code) {
     ],
     [
       "manual toggle",
-      /    setSidebarPeek\(false\);\r?\n    setState\("peekSnap", false\);(?=\r?\n  \}, \{\r?\n    defer: true\r?\n  \}\)\);\r?\n  const sidebarShown)/,
+      /    setSidebarPeek\(false\);\r?\n    (?:setPeekLeaving\(false\);\r?\n    )?setState\("peekSnap", false\);(?=\r?\n  \}, \{\r?\n    defer: true\r?\n  \}\)\);\r?\n  const sidebarShown)/,
       "    clearSidebarPeek();"
     ],
     [
       "dialog hold",
-      /^(  const sidebarShown = createMemo\(\(\) => layout\.sidebar\.opened\(\) \|\| sidebarPeek\(\)\);)$/m,
+      /^(  const sidebarShown = createMemo\(\(\) => layout2?\.sidebar\.opened\(\) \|\| sidebarPeek\(\)\);)$/m,
       `$1
   const withSidebarDialogPeek = async (load, openDialog) => {
     const hold = sidebarPeek() ? Symbol("sidebar dialog") : null;
@@ -107,9 +107,12 @@ $1});`
     }
   }
 
+  const updated = code.includes("const [peekLeaving, setPeekLeaving]");
   let patched = code;
   for (const [, anchor, replacement] of edits) {
-    patched = patched.replace(anchor, replacement);
+    const text = updated ? replacement.replaceAll("layout.sidebar", "layout2.sidebar")
+      .replace("setSidebarPeek(false);", "setSidebarPeek(false); setPeekLeaving(false);") : replacement;
+    patched = patched.replace(anchor, text);
   }
   return {
     applied: true,

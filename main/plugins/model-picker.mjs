@@ -53,7 +53,10 @@ export function patchModelPicker(code, { sprite } = {}) {
     return { applied: false, code, note: `Missing bundle bindings: ${missing.join(", ")}` };
   }
 
-  const optional = OPTIONAL_BINDINGS.map((name) => `${name}: typeof ${name} !== "undefined" ? ${name} : void 0`).join(",\n      ");
+  const optional = OPTIONAL_BINDINGS.map((name) => {
+    const binding = name === "isBuiltin" && code.includes("const isBuiltinProvider =") ? "isBuiltinProvider" : name;
+    return `${name}: typeof ${binding} !== "undefined" ? ${binding} : void 0`;
+  }).join(",\n      ");
   const spriteUrl = sprite ? `new URL(${JSON.stringify(sprite)}, import.meta.url).href` : "null";
 
   const wrapper = `function ModelSelectorPopover(props) {

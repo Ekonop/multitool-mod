@@ -36,7 +36,7 @@ function readAsarIndexBundle(asarPath) {
     fs.readSync(fd, jsonBuf, 0, jsonSize, 16);
     const tree = JSON.parse(jsonBuf.toString("utf8"));
     const assets = tree?.files?.out?.files?.renderer?.files?.assets?.files ?? {};
-    const name = Object.keys(assets).find((k) => /^index-[^/]+\.js$/.test(k) && assets[k].size > 100000);
+    const name = Object.keys(assets).sort((a, b) => assets[b].size - assets[a].size).find((k) => /^index-[^/]+\.js$/.test(k) && assets[k].size > 100000);
     if (!name) return null;
     const node = assets[name];
     const buf = Buffer.alloc(node.size);
@@ -198,11 +198,15 @@ test("transformSidebarMetaChunk patches index bundle cleanly alongside sidebar-i
 
   const step0 = transformSidebarInboxChunk(bundle.code);
   assert.equal(step0.applied, true, step0.note);
-  assert.match(step0.note, /SidebarBody pinned top search bar/);
+  if (bundle.code.includes("data-component=sidebar-head")) {
+    assert.ok(step0.code.includes("data-slot=sidebar-list"));
+  } else {
+    assert.match(step0.note, /SidebarBody pinned top search bar/);
+  }
   assert.match(step0.note, /Sidebar archive section and actions/);
-  assert.match(step0.code, /insert\(\w[\w$]*, \(\) => props\.renderArchive\?\.\(\), null\);/);
+  assert.match(step0.code, /insert(?:\$1)?\(\w[\w$]*, \(\) => props\.renderArchive\?\.\(\), null\);/);
   assert.match(step0.code, /props\.archiveSession; \},\s*children: \(archive\) => createComponent\(DropdownMenu\.Item/);
-  assert.match(step0.code, /props\.togglePinned\?\.\(props\.session\);[\s\S]{0,750}?"data-mtm-archive-action"/);
+  assert.match(step0.code, /(?:props\.togglePinned\?\.\(props\.session\);|icon: "dots-three-horizontal")[\s\S]{0,1900}?"data-mtm-archive-action"/);
 
   const step1 = transformSidebarMetaChunk(step0.code, { sprite });
   assert.equal(step1.applied, true, step1.note);
@@ -211,8 +215,8 @@ test("transformSidebarMetaChunk patches index bundle cleanly alongside sidebar-i
   assert.match(step1.code, /__multitoolModSidebarMetaHost/);
   const padding = step1.code.match(/\(__mtmRowInboxEnabled\(\) \? (\{[^}]+\}) : (\{[^}]+\})\)/);
   assert.ok(padding, "Expected the chat row padding to follow the Inbox signal");
-  assert.doesNotMatch(padding[1], /group-hover\/session:!pr-\[60px\]/);
-  assert.match(padding[2], /group-hover\/session:!pr-\[60px\]/);
+  assert.doesNotMatch(padding[1], /group-hover\/session:!pr-(?:\[60px\]|8)/);
+  assert.match(padding[2], /group-hover\/session:!pr-(?:\[60px\]|8)/);
   assert.match(padding[2], /"pr-7":\s*statusVisible\(\)/);
 
   const step2 = patchModelPicker(step1.code, { sprite });

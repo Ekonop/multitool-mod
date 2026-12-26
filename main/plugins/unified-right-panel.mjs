@@ -2263,7 +2263,7 @@ if (typeof window !== "undefined") {
     [
       "inject unified panel helpers after meetings helpers",
       /if \(typeof window !== "undefined"\) \{\r?\n  window\.__mtmMeetings = \{[\s\S]*?\r?\n  \};\r?\n\}/,
-      (m) => `${m}${helperBlock}`
+      (m) => `${m}${code.includes("function insert$1(parent,") ? helperBlock.replaceAll("insert(", "insert$1(") : helperBlock}`
     ],
     [
       "layout.view sidePanel memos for unified mode",
@@ -2383,27 +2383,111 @@ if (typeof window !== "undefined") {
   };
 }
 
+// Since 20261225 Home and Session share the panel shell. Keep its resize,
+// overlay and fullscreen lifecycle and swap only the content inside it.
+function sharedPanelEdits() {
+  return [
+    [
+      "shared panel modes",
+      /const browserOpen = createMemo\(\(\) => props\.view\.browserPanel\.opened\(\) && browser\.available\(\)\);/,
+      () => `const unified = () => Boolean(window.__mtmUnifiedPanel?.isEnabled?.());
+  const meetings = () => !unified() && props.view.meetingsPanel?.opened();
+  createEffect(() => {
+    const unregister = window.__mtmMeetings?.registerOpener?.(() => props.view.meetingsPanel?.open());
+    if (unregister) onCleanup(unregister);
+  });
+  const browserOpen = createMemo(() => !unified() && props.view.browserPanel.opened() && browser.available());`
+    ],
+    [
+      "shared panel visibility",
+      /const open = createMemo\(\(\) => browserOpen\(\) \|\| filesOpen\(\)\);/,
+      "const open = createMemo(() => unified() ? props.view.sidePanel.opened() : meetings() || browserOpen() || filesOpen());"
+    ],
+    [
+      "shared panel close",
+      /if \(browserOpen\(\)\) return props\.view\.browserPanel\.close\(\);/,
+      `if (unified()) return props.view.sidePanel.close();
+    if (meetings()) return props.view.meetingsPanel.close();
+    $&`
+    ],
+    [
+      "shared panel browser visibility",
+      /return browserShown\(\);/,
+      "return !unified() && !meetings() && browserShown();"
+    ],
+    [
+      "shared panel content",
+      /insert\((_el\$\d+), \(\) => props\.children\?\.\(\{\s*browserShown,\s*docked,\s*expanded,\s*toggleExpanded,\s*close\s*\}\), null\);/,
+      (_, el) => `insert(${el}, createComponent(Show, {
+      get when() { return unified(); },
+      get children() {
+        return createComponent(window.__mtmUnifiedPanel.Body, {
+          mode: props.mtmSession ? "session" : "home",
+          panelKey: () => props.sessionKey,
+          open, docked, expanded, onExpand: toggleExpanded, onClosePanel: close,
+          PanelTop, BrowserPanel, browser, view: () => props.view,
+          ...props.mtmSession
+        });
+      },
+      get fallback() {
+        return createComponent(Show, {
+          get when() { return meetings(); },
+          get children() {
+            return createComponent(window.__mtmMeetings.PanelBody, {
+              PanelTop, get docked() { return docked(); }, get expanded() { return expanded(); },
+              onExpand: toggleExpanded, onClosePanel: close
+            });
+          },
+          get fallback() { return props.children?.({ browserShown, docked, expanded, toggleExpanded, close }); }
+        });
+      }
+    }), null);`
+    ],
+    [
+      "shared panel label",
+      /filesOpen\(\) \? language\.t\("palette\.group\.files"\)/,
+      `unified() ? (language.locale() === "ru" ? "Правая панель" : "Right panel") :
+        meetings() ? (language.locale() === "ru" ? "Встречи" : "Meetings") : $&`
+    ],
+    [
+      "draft without a local browser",
+      /platform\.browser && server\.isLocal\(\) \? \{ directory: page \?/,
+      "platform.browser && server.isLocal() && (page || home.directory()) ? { directory: page ?"
+    ],
+    [
+      "shared panel native shortcuts",
+      /if \(mod && !event\.alt && shortcut\(layoutAwareKey\(event\), event\.shift\)\) return;/,
+      "if (!window.__mtmUnifiedPanel?.isEnabled?.() && mod && !event.alt && shortcut(layoutAwareKey(event), event.shift)) return;"
+    ],
+    [
+      "shared panel keyboard shortcuts",
+      /if \(!mod \|\| event\.altKey \|\| event\.repeat \|\| !owner2\(\) \|\| !chat\.active\(\)\) return;/,
+      "if (window.__mtmUnifiedPanel?.isEnabled?.()) return;\n    $&"
+    ]
+  ];
+}
+
 function patchPanelSizingChunk(code) {
   if (!code.includes("function createBrowserPanelState(") || !code.includes("function BrowserPanel(")) {
     return { skipped: true };
   }
 
+  const shared = code.includes("function SidePanel(props)");
   const edits = [
-    [
-      "browser onShortcut & onKeyDown delegate to unified right panel",
-      /if \(mod && !event\.shift && !event\.alt && shortcut\(layoutAwareKey\(event\)\)\) return;([\s\S]*?)const onKeyDown = \(event\) => \{\r?\n    if \(!view\(\)\.browserPanel\.opened\(\) \|\| !owner2\(\) \|\| !chat\.active\(\)\) return;/,
-      (_m, middle) =>
+    ...(shared ? sharedPanelEdits() : [
+      [
+        "browser onShortcut & onKeyDown delegate to unified right panel",
+        /if \(mod && !event\.shift && !event\.alt && shortcut\(layoutAwareKey\(event\)\)\) return;([\s\S]*?)const onKeyDown = \(event\) => \{\r?\n    if \(!view\(\)\.browserPanel\.opened\(\) \|\| !owner2\(\) \|\| !chat\.active\(\)\) return;/,
+        (_m, middle) =>
         `if (!window.__mtmUnifiedPanel?.isEnabled?.() && mod && !event.shift && !event.alt && shortcut(layoutAwareKey(event))) return;${middle}const onKeyDown = (event) => {
     if (window.__mtmUnifiedPanel?.isEnabled?.()) return;
     if (!view().browserPanel.opened() || !owner2() || !chat.active()) return;`
-    ],
+      ],
+    ]),
     [
       "browser.close unified guard",
-      /function close\(id\) \{\r?\n    if \(\(store\.state\?\.tabs\.length \?\? 0\) <= 1\) view\(\)\.browserPanel\.close\(\);\r?\n    return action\(\{ type: "tabs\.close", tabID: id \}\);\r?\n  \}/,
-      () => `function close(id) {
-    if (!window.__mtmUnifiedPanel?.isEnabled?.() && (store.state?.tabs.length ?? 0) <= 1) view().browserPanel.close();
-    return action({ type: "tabs.close", tabID: id });
-  }`
+      /if \(\(store\.state\?\.tabs\.length \?\? 0\) <= 1\) view\(\)\.browserPanel\.close\(\);/,
+      "if (!window.__mtmUnifiedPanel?.isEnabled?.() && (store.state?.tabs.length ?? 0) <= 1) view().browserPanel.close();"
     ],
     [
       "createBrowserPanelState auto-open unified guard",
@@ -2420,7 +2504,7 @@ function patchPanelSizingChunk(code) {
     ],
     [
       "expose panel primitives for unified right panel",
-      /export \{\r?\n  BrowserTabStrip as B,/,
+      /export \{\r?\n  (?:BrowserTabStrip|BrowserPanelToggle) as B,/,
       (m) => `if (typeof window !== "undefined") {
   window.__mtmPanelPrimitives = {
     Tabs,
@@ -2446,7 +2530,8 @@ ${m}`
 }
 
 function patchSessionChunk(code) {
-  if (!code.includes("function SessionSidePanel(") || !code.includes("window.__mtmMeetings?.PanelBody")) {
+  const shared = code.includes("return createComponent(SidePanel, {") && code.includes("window.__mtmMeetings.Toggle");
+  if (!code.includes("function SessionSidePanel(") || (!shared && !code.includes("window.__mtmMeetings?.PanelBody"))) {
     return { skipped: true };
   }
 
@@ -2457,85 +2542,7 @@ function patchSessionChunk(code) {
   }
   const openFilePickerCode = filePickerMatch[0];
 
-  const edits = [
-    [
-      "SessionHeader unified right panel toggle",
-      /insert\(_el\$, createComponent\(FilesPanelToggle, \{\}\), null\);\r?\n        insert\(_el\$, createComponent\(BrowserPanelToggle, \{\}\), null\);\r?\n        if \(window\.__mtmMeetings\?\.Toggle\) \{\r?\n          insert\(_el\$, createComponent\(window\.__mtmMeetings\.Toggle, \{\r?\n            get view\(\) \{\r?\n              return view\(\);\r?\n            \}\r?\n          \}\), null\);\r?\n        \}/,
-      () => `insert(_el$, createComponent(Show, {
-          get when() {
-            return !window.__mtmUnifiedPanel?.isEnabled?.();
-          },
-          get children() {
-            return [
-              createComponent(FilesPanelToggle, {}),
-              createComponent(BrowserPanelToggle, {}),
-              window.__mtmMeetings?.Toggle
-                ? createComponent(window.__mtmMeetings.Toggle, {
-                    get view() {
-                      return view();
-                    }
-                  })
-                : null
-            ];
-          }
-        }), null);
-        if (window.__mtmUnifiedPanel?.Toggle) {
-          insert(_el$, createComponent(window.__mtmUnifiedPanel.Toggle, {
-            get view() {
-              return view();
-            }
-          }), null);
-        }`
-    ],
-    [
-      "SessionSidePanel fetch children & terminal/theme hooks",
-      /useFetchSessionChildren\(\(\) => view\(\)\.filesPanel\.opened\(\)\);/,
-      () => `const __mtmTerminal = useTerminal();
-  const __mtmTheme = useTheme();
-  const __mtmUnifiedOn = () => Boolean(window.__mtmUnifiedPanel?.isEnabled?.());
-  useFetchSessionChildren(() => view().filesPanel.opened() || (__mtmUnifiedOn() && view().sidePanel.opened()));`
-    ],
-    [
-      "SessionSidePanel guard browserShown/meetingsOpen in unified mode",
-      /const meetingsOpen = createMemo\(\(\) => Boolean\(view\(\)\.meetingsPanel\?\.opened\(\) && __mtmMemento\.state\.available\)\);\r?\n  createEffect\(\(\) => \{\r?\n    const unregister = window\.__mtmMeetings\?\.registerOpener\?\.\(\(\) => view\(\)\.meetingsPanel\?\.open\(\)\);\r?\n    if \(unregister\) onCleanup\(unregister\);\r?\n  \}\);\r?\n  const browserShown = createMemo\(\(\) => browserOpen\(\) \|\| browserKept\(\) && !view\(\)\.filesPanel\.opened\(\) && !meetingsOpen\(\)\);/,
-      () => `const meetingsOpen = createMemo(() => !__mtmUnifiedOn() && Boolean(view().meetingsPanel?.opened() && __mtmMemento.state.available));
-  createEffect(() => {
-    const unregister = window.__mtmMeetings?.registerOpener?.(() => view().meetingsPanel?.open());
-    if (unregister) onCleanup(unregister);
-  });
-  const browserShown = createMemo(() => !__mtmUnifiedOn() && (browserOpen() || browserKept() && !view().filesPanel.opened() && !meetingsOpen()));`
-    ],
-    [
-      "SessionSidePanel closePanel unified support",
-      /if \(browserOpen\(\)\) view\(\)\.browserPanel\.close\(\);\r?\n    else if \(meetingsOpen\(\)\) view\(\)\.meetingsPanel\?\.close\(\);\r?\n    else view\(\)\.filesPanel\.close\(\);/,
-      () => `if (__mtmUnifiedOn()) view().sidePanel.close?.();
-    else if (browserOpen()) view().browserPanel.close();
-    else if (meetingsOpen()) view().meetingsPanel?.close();
-    else view().filesPanel.close();`
-    ],
-    [
-      "SessionSidePanel render UnifiedPanelBody",
-      /(if \(window\.__mtmMeetings\?\.PanelBody\) \{\r?\n      insert\((_el\$\d+), createComponent\(Show, \{\r?\n        get when\(\) \{\r?\n          return meetingsOpen\(\);\r?\n        \},[\s\S]*?\r?\n      \}\), (_el\$\d+)\);\r?\n    \})/,
-      (m, _full, parentEl, markerEl) => `${m}
-    if (window.__mtmUnifiedPanel?.Body) {
-      insert(${parentEl}, createComponent(Show, {
-        get when() {
-          return __mtmUnifiedOn();
-        },
-        get children() {
-          return createComponent(window.__mtmUnifiedPanel.Body, {
-            mode: "session",
-            panelKey: sessionKey,
-            open,
-            docked,
-            expanded: () => store.expanded,
-            onExpand: toggleExpanded,
-            onClosePanel: closePanel,
-            PanelTop,
-            BrowserPanel,
-            browser,
-            view,
-            tabsApi: tabs,
+  const sessionProps = `tabsApi: tabs,
             fileTabs: openedTabs,
             pathFromTab: file2.pathFromTab,
             getFilename,
@@ -2629,29 +2636,143 @@ function patchSessionChunk(code) {
               });
             },
             renderTasks: () => createComponent(SessionTasksPanel, {}),
-            renderAside: () => createComponent(SessionAsidePanel, {})
+            renderAside: () => createComponent(SessionAsidePanel, {})`;
+
+  const edits = [
+    ...(shared ? [
+      [
+        // Keep useFetchSessionChildren active for the unified Agents tab.
+        "AgentsPanelToggle visibility",
+        /return agents\(\)\.length > 0;/,
+        "return !window.__mtmUnifiedPanel?.isEnabled?.() && agents().length > 0;"
+      ],
+      [
+        "SessionHeader shared toggle",
+        /(insert\((_el\$\d+), createComponent\(FilesPanelToggle,[\s\S]{1,950}?surface: "chat"[\s\S]{1,100}?\}\), null\);)/,
+        (_, controls, el) => `insert(${el}, createComponent(Show, {
+      get when() { return window.__mtmUnifiedPanel?.isEnabled?.(); },
+      get children() { return createComponent(window.__mtmUnifiedPanel.Toggle, { get view() { return view(); } }); },
+      get fallback() {
+        const group = document.createElement("div");
+        group.style.display = "contents";
+        ${controls.replaceAll("insert(" + el + ",", "insert(group,")}
+        return group;
+      }
+    }), null);`
+      ],
+      [
+        "SessionSidePanel shared content",
+        /return createComponent\(SidePanel, \{\s*get layout\(\)/,
+        () => `return createComponent(SidePanel, {
+    mtmSession: {
+      ${sessionProps}
+    },
+    get layout()`
+      ]
+    ] : [
+      [
+        "SessionHeader unified right panel toggle",
+        /insert\(_el\$, createComponent\(FilesPanelToggle, \{\}\), null\);\r?\n        insert\(_el\$, createComponent\(BrowserPanelToggle, \{\}\), null\);\r?\n        if \(window\.__mtmMeetings\?\.Toggle\) \{\r?\n          insert\(_el\$, createComponent\(window\.__mtmMeetings\.Toggle, \{\r?\n            get view\(\) \{\r?\n              return view\(\);\r?\n            \}\r?\n          \}\), null\);\r?\n        \}/,
+        () => `insert(_el$, createComponent(Show, {
+          get when() {
+            return !window.__mtmUnifiedPanel?.isEnabled?.();
+          },
+          get children() {
+            return [
+              createComponent(FilesPanelToggle, {}),
+              createComponent(BrowserPanelToggle, {}),
+              window.__mtmMeetings?.Toggle
+                ? createComponent(window.__mtmMeetings.Toggle, {
+                    get view() {
+                      return view();
+                    }
+                  })
+                : null
+            ];
+          }
+        }), null);
+        if (window.__mtmUnifiedPanel?.Toggle) {
+          insert(_el$, createComponent(window.__mtmUnifiedPanel.Toggle, {
+            get view() {
+              return view();
+            }
+          }), null);
+        }`
+      ],
+    ]),
+    [
+      "SessionSidePanel fetch children & terminal/theme hooks",
+      /useFetchSessionChildren\(\(\) => view\(\)\.filesPanel\.opened\(\)\);/,
+      () => `const __mtmTerminal = useTerminal();
+  const __mtmTheme = useTheme();
+  const __mtmUnifiedOn = () => Boolean(window.__mtmUnifiedPanel?.isEnabled?.());
+  useFetchSessionChildren(() => view().filesPanel.opened() || (__mtmUnifiedOn() && view().sidePanel.opened()));`
+    ],
+    ...(shared ? [] : [
+      [
+        "SessionSidePanel guard browserShown/meetingsOpen in unified mode",
+        /const meetingsOpen = createMemo\(\(\) => Boolean\(view\(\)\.meetingsPanel\?\.opened\(\) && __mtmMemento\.state\.available\)\);\r?\n  createEffect\(\(\) => \{\r?\n    const unregister = window\.__mtmMeetings\?\.registerOpener\?\.\(\(\) => view\(\)\.meetingsPanel\?\.open\(\)\);\r?\n    if \(unregister\) onCleanup\(unregister\);\r?\n  \}\);\r?\n  const browserShown = createMemo\(\(\) => browserOpen\(\) \|\| browserKept\(\) && !view\(\)\.filesPanel\.opened\(\) && !meetingsOpen\(\)\);/,
+        () => `const meetingsOpen = createMemo(() => !__mtmUnifiedOn() && Boolean(view().meetingsPanel?.opened() && __mtmMemento.state.available));
+  createEffect(() => {
+    const unregister = window.__mtmMeetings?.registerOpener?.(() => view().meetingsPanel?.open());
+    if (unregister) onCleanup(unregister);
+  });
+  const browserShown = createMemo(() => !__mtmUnifiedOn() && (browserOpen() || browserKept() && !view().filesPanel.opened() && !meetingsOpen()));`
+      ],
+      [
+        "SessionSidePanel closePanel unified support",
+        /if \(browserOpen\(\)\) view\(\)\.browserPanel\.close\(\);\r?\n    else if \(meetingsOpen\(\)\) view\(\)\.meetingsPanel\?\.close\(\);\r?\n    else view\(\)\.filesPanel\.close\(\);/,
+        () => `if (__mtmUnifiedOn()) view().sidePanel.close?.();
+    else if (browserOpen()) view().browserPanel.close();
+    else if (meetingsOpen()) view().meetingsPanel?.close();
+    else view().filesPanel.close();`
+      ],
+      [
+        "SessionSidePanel render UnifiedPanelBody",
+        /(if \(window\.__mtmMeetings\?\.PanelBody\) \{\r?\n      insert\((_el\$\d+), createComponent\(Show, \{\r?\n        get when\(\) \{\r?\n          return meetingsOpen\(\);\r?\n        \},[\s\S]*?\r?\n      \}\), (_el\$\d+)\);\r?\n    \})/,
+        (m, _full, parentEl, markerEl) => `${m}
+    if (window.__mtmUnifiedPanel?.Body) {
+      insert(${parentEl}, createComponent(Show, {
+        get when() {
+          return __mtmUnifiedOn();
+        },
+        get children() {
+          return createComponent(window.__mtmUnifiedPanel.Body, {
+            mode: "session",
+            panelKey: sessionKey,
+            open,
+            docked,
+            expanded: () => store.expanded,
+            onExpand: toggleExpanded,
+            onClosePanel: closePanel,
+            PanelTop,
+            BrowserPanel,
+            browser,
+            view,
+            ${sessionProps}
           });
         }
       }), ${markerEl});
     }`
-    ],
-    [
-      "SessionSidePanel Files PanelTop docked guard for unified mode",
-      /return memo\(\(\) => !!docked\(\)\)\(\) && !browserShown\(\) && !meetingsOpen\(\);/,
-      () => `return memo(() => !!docked())() && !browserShown() && !meetingsOpen() && !__mtmUnifiedOn();`
-    ],
-    [
-      "SessionSidePanel prevent duplicate legacy FileTabContent/filesList/tasks/aside mounts in unified mode",
-      /return memo\(\(\) => !!filesPanelOpen\(\)\)\(\) && activeTab\(\) === "files";([\s\S]*?)return activeTab\(\) === "tasks";([\s\S]*?)return activeTab\(\) === "aside";([\s\S]*?)return activeFileTab\(\);/,
-      (_m, g1, g2, g3) =>
+      ],
+      [
+        "SessionSidePanel Files PanelTop docked guard for unified mode",
+        /return memo\(\(\) => !!docked\(\)\)\(\) && !browserShown\(\) && !meetingsOpen\(\);/,
+        () => `return memo(() => !!docked())() && !browserShown() && !meetingsOpen() && !__mtmUnifiedOn();`
+      ],
+      [
+        "SessionSidePanel prevent duplicate legacy FileTabContent/filesList/tasks/aside mounts in unified mode",
+        /return memo\(\(\) => !!filesPanelOpen\(\)\)\(\) && activeTab\(\) === "files";([\s\S]*?)return activeTab\(\) === "tasks";([\s\S]*?)return activeTab\(\) === "aside";([\s\S]*?)return activeFileTab\(\);/,
+        (_m, g1, g2, g3) =>
         `return !__mtmUnifiedOn() && memo(() => !!filesPanelOpen())() && activeTab() === "files";${g1}return !__mtmUnifiedOn() && activeTab() === "tasks";${g2}return !__mtmUnifiedOn() && activeTab() === "aside";${g3}return !__mtmUnifiedOn() && activeFileTab();`
-    ],
-    [
-      "SessionSidePanel aria-label & hide legacy files pane in unified mode",
-      /var (_v\$\d*) = meetingsOpen\(\) \? language\.locale\(\) === "ru" \? "Встречи" : "Meetings" : browserOpen\(\) \? language\.locale\(\) === "ru" \? "Браузер" : "Browser" : language\.t\("palette\.group\.files"\),([\s\S]*?)(_v\$\d*) = !!\(browserShown\(\) \|\| meetingsOpen\(\)\);/,
-      (_m, labelVar, middle, hideVar) =>
+      ],
+      [
+        "SessionSidePanel aria-label & hide legacy files pane in unified mode",
+        /var (_v\$\d*) = meetingsOpen\(\) \? language\.locale\(\) === "ru" \? "Встречи" : "Meetings" : browserOpen\(\) \? language\.locale\(\) === "ru" \? "Браузер" : "Browser" : language\.t\("palette\.group\.files"\),([\s\S]*?)(_v\$\d*) = !!\(browserShown\(\) \|\| meetingsOpen\(\)\);/,
+        (_m, labelVar, middle, hideVar) =>
         `var ${labelVar} = __mtmUnifiedOn() ? language.locale() === "ru" ? "Правая панель" : "Right panel" : meetingsOpen() ? language.locale() === "ru" ? "Встречи" : "Meetings" : browserOpen() ? language.locale() === "ru" ? "Браузер" : "Browser" : language.t("palette.group.files"),${middle}${hideVar} = !!(browserShown() || meetingsOpen() || __mtmUnifiedOn());`
-    ],
+      ],
+    ]),
     [
       "TerminalPanel prevent duplicate mount when PTY claimed by unified right panel",
       /insert\((_el\$\d+), createComponent\(Show, \{\r?\n                get when\(\) \{\r?\n                  return activeTerminal\(\);\r?\n                \},\r?\n                keyed: true,/,
@@ -2710,6 +2831,24 @@ function patchSessionChunk(code) {
 }
 
 function patchHomeChunk(code) {
+  if (code.includes("createComponent(ChatWithPanel,") && code.includes("window.__mtmMeetings.Toggle")) {
+    return applyEdits(code, [
+      [
+        "Home draft fallback",
+        /if \(!window\.__mtmMeetings\?\.isEnabled\?\.\(\)\) return;/,
+        "if (!window.__mtmUnifiedPanel?.isEnabled?.() && !window.__mtmMeetings?.isEnabled?.()) return;"
+      ],
+      [
+        "Home shared toggle",
+        /children: \(home\) => (\[\s*home\(\)\.directory \? createComponent\(BrowserPanelToggle,[\s\S]{1,350}?\n    \])/,
+        (_, toggles) => `children: (home) => createComponent(Show, {
+      get when() { return window.__mtmUnifiedPanel?.isEnabled?.(); },
+      get children() { return createComponent(window.__mtmUnifiedPanel.Toggle, { get view() { return home().view; } }); },
+      get fallback() { return ${toggles}; }
+    })`
+      ]
+    ]);
+  }
   if (!code.includes("function HomeWithBrowser(") || !code.includes("window.__mtmMeetings?.PanelBody")) {
     return { skipped: true };
   }
@@ -2883,7 +3022,7 @@ export function createUnifiedRightPanelPlugin() {
       });
       protocol.addChunkPatch({
         id: "unified-right-panel-browser",
-        match: /^\/assets\/panel-sizing-[^/]+\.js$/,
+        match: /^\/assets\/(?:panel-sizing|side-panel)-[^/]+\.js$/,
         transform: patchPanelSizingChunk
       });
       protocol.addChunkPatch({

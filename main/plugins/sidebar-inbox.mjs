@@ -199,7 +199,7 @@ export function transformSidebarInboxChunk(code) {
 
   // 1) PromptProvider / createPromptSession: live draft registry + scanner + cleaner
   const promptSessionAnchorRe =
-    /(const\s+actions2\s*=\s*createPromptActions\(setStore2,\s*\([^)]*\)\s*=>\s*\{[\s\S]{0,180}?written\s*=\s*true;\s*(drafts(?:\$\d+)?)\?\.postMessage\(cacheKey\(dir,\s*id2\)\);)(\s*\}\);)/;
+    /(const\s+actions2\s*=\s*createPromptActions\(setStore2,\s*\([^)]*\)\s*=>\s*\{[\s\S]{0,180}?written2?\s*=\s*true;\s*(drafts(?:\$\d+)?)\?\.postMessage\(cacheKey\(dir,\s*id2\)\);)(\s*\}\);)/;
   if (promptSessionAnchorRe.test(patched)) {
     patched = patched.replace(
       promptSessionAnchorRe,
@@ -213,7 +213,7 @@ export function transformSidebarInboxChunk(code) {
     );
 
     const decodeRestoredRe =
-      /(if\s*\(Array\.isArray\(decoded\?\.prompt\)\)\s*restored\s*=\s*decoded\.prompt;)/;
+      /(if\s*\(Array\.isArray\(decoded\?\.prompt\)\)\s*restored2?\s*=\s*decoded\.prompt;)/;
     if (decodeRestoredRe.test(patched)) {
       patched = patched.replace(
         decodeRestoredRe,
@@ -443,11 +443,11 @@ export function transformSidebarInboxChunk(code) {
 
     // 1b) PromptProvider: isolate each new chat via `?draft=<token>` and park unsent drafts on leave
     const promptKeyRe =
-      /const\s+key2\s*=\s*createMemo\(\(\)\s*=>\s*cacheKey\(props\.directory\s*\?\?\s*params\.dir\s*\?\?\s*WORKSPACE_KEY\$2,\s*params\.id\)\);[\s\S]*?const\s+session\s*=\s*createMemo\(\(\)\s*=>\s*load2\(props\.directory\s*\?\?\s*params\.dir\s*\?\?\s*WORKSPACE_KEY\$2,\s*params\.id\)\);/;
+      /const\s+key2\s*=\s*createMemo\(\(\)\s*=>\s*cacheKey\(props\.directory\s*\?\?\s*params\.dir\s*\?\?\s*WORKSPACE_KEY\$2,\s*params\.id\)\);([\s\S]{1,1400}?else shown\.delete\(current2\);[\s\S]{1,60}?)const\s+session\s*=\s*createMemo\(\(\)\s*=>\s*load2\(props\.directory\s*\?\?\s*params\.dir\s*\?\?\s*WORKSPACE_KEY\$2,\s*params\.id\)\);/;
     if (promptKeyRe.test(patched)) {
       patched = patched.replace(
         promptKeyRe,
-        () =>
+        (_, effects) =>
           `const __mtmLoc = useLocation();\n` +
           `    const __mtmDraftToken = createMemo(() => {\n` +
           `      if (params.id) return void 0;\n` +
@@ -467,23 +467,10 @@ export function transformSidebarInboxChunk(code) {
           `      return tok ? \`__mtm_draft_\${tok}\` : void 0;\n` +
           `    });\n` +
           `    const key2 = createMemo(() => cacheKey(__mtmResolvedDir(), __mtmResolvedId()));\n` +
-          `    const [commenting, setCommenting] = createSignal();\n` +
-          `    createComputed(() => {\n` +
-          `      const current2 = key2();\n` +
-          `      if (untrack(commenting) !== current2) setCommenting(void 0);\n` +
-          `    });\n` +
-          `    createComputed(() => {\n` +
-          `      const current2 = key2();\n` +
-          `      shown.set(current2, (shown.get(current2) ?? 0) + 1);\n` +
-          `      onCleanup(() => {\n` +
-          `        const left2 = (shown.get(current2) ?? 1) - 1;\n` +
-          `        if (left2) shown.set(current2, left2);\n` +
-          `        else {\n` +
-          `          shown.delete(current2);\n` +
-          `          if (typeof window !== "undefined") window.__multitoolModDrafts?._onLeaveKey?.(current2);\n` +
-          `        }\n` +
-          `      });\n` +
-          `    });\n` +
+          effects.replace("else shown.delete(current2);", `else {
+            shown.delete(current2);
+            window.__multitoolModDrafts?._onLeaveKey?.(current2);
+          }`) +
           `    const session = createMemo(() => load2(__mtmResolvedDir(), __mtmResolvedId()));`
       );
       notes.push("PromptProvider per-draft slots & leave-to-park");
@@ -491,7 +478,7 @@ export function transformSidebarInboxChunk(code) {
 
     // 1c) PromptInput submit: capture & cleanly delete the originating new-chat draft upon send
     const submitNewSessionRe = /const\s+isNewSession\s*=\s*!params\.id;/;
-    const submitNavRe = /navigate\(`\/\$\{base64Encode\(sessionDirectory\)\}\/session\/\$\{session\.id\}`\);/;
+    const submitNavRe = /navigate\(\s*`\/\$\{base64Encode\(sessionDirectory\)\}\/session\/\$\{session\.id\}`/;
     const submitClearRe = /(const\s+clearInput\s*=\s*\(\)\s*=>\s*\{[\s\S]{0,240}?prompt\.reset\(\);)/;
     if (submitNewSessionRe.test(patched) && submitNavRe.test(patched) && submitClearRe.test(patched)) {
       patched = patched.replace(
@@ -517,8 +504,11 @@ export function transformSidebarInboxChunk(code) {
   }
 
   // 2) SidebarBody: omit "projects" section and keep "chats" Fold open while Sidebar Inbox is active
+  const modern = code.includes("layout2.sidebar.sections()");
+  const layoutName = modern ? "layout2" : "layout";
+  const dragName = modern ? "drag2" : "drag";
   const bodySectionsRe =
-    /const\s+sections\s*=\s*createMemo\(\(\)\s*=>\s*layout\.sidebar\.sections\(\)\.filter\(\((id\d*)\)\s*=>\s*\1\s*!==\s*"pinned"\s*\|\|\s*props\.pinnedSessions\(\)\.length\s*>\s*0\s*\|\|\s*pinnable\(drag\.item\(\)\?\.kind\)\)\);/;
+    /const\s+sections\s*=\s*createMemo\(\(\)\s*=>\s*layout2?\.sidebar\.sections\(\)\.filter\(\((id\d*)\)\s*=>\s*\1\s*!==\s*"pinned"\s*\|\|\s*props\.pinnedSessions\(\)\.length\s*>\s*0\s*\|\|\s*pinnable\(drag2?\.item\(\)\?\.kind\)\)\);/;
   if (!bodySectionsRe.test(patched)) {
     return { applied: false, code, note: "SidebarBody sections anchor not found" };
   }
@@ -533,22 +523,22 @@ export function transformSidebarInboxChunk(code) {
       `  const sections = createMemo(() => {\n` +
       `    __mtmBodyInboxRev();\n` +
       `    const __mtmInboxOn = typeof window !== "undefined" && Boolean(window.__multitoolModInboxEnabled?.());\n` +
-      `    return layout.sidebar.sections().filter(($1) => {\n` +
+      `    return ${layoutName}.sidebar.sections().filter(($1) => {\n` +
       `      if (__mtmInboxOn && $1 === "projects") return false;\n` +
-      `      return $1 !== "pinned" || props.pinnedSessions().length > 0 || pinnable(drag.item()?.kind);\n` +
+      `      return $1 !== "pinned" || props.pinnedSessions().length > 0 || pinnable(${dragName}.item()?.kind);\n` +
       `    });\n` +
       `  });`
   );
   notes.push("SidebarBody sections filter");
 
   const foldOpenRe =
-    /(createComponent\(Fold,\s*\{\s*get\s+open\(\)\s*\{\s*)return\s+!layout\.sidebar\.collapsed\(section\.id\);/;
+    /(createComponent\(Fold,\s*\{\s*get\s+open\(\)\s*\{\s*)return\s+!layout2?\.sidebar\.collapsed\(section\.id\);/;
   if (foldOpenRe.test(patched)) {
     patched = patched.replace(
       foldOpenRe,
       `$1__mtmBodyInboxRev();\n` +
         `              if (section.id === "chats" && typeof window !== "undefined" && window.__multitoolModInboxEnabled?.()) return true;\n` +
-        `              return !layout.sidebar.collapsed(section.id);`
+        `              return !${layoutName}.sidebar.collapsed(section.id);`
     );
     notes.push("SidebarBody chats Fold open");
   }
@@ -647,11 +637,12 @@ export function transformSidebarInboxChunk(code) {
   }
 
   // 4) Layout: build reactive unified inbox list + project resolver + draft scanner + bridge API
-  const sidebarContentAnchorRe = /const\s+sidebarContent\s*=\s*\(mobile\)\s*=>\s*createComponent\(SidebarContent,\s*\{/;
+  const sidebarContentAnchorRe = /const\s+sidebarContent\s*=\s*\((?:mobile)?\)\s*=>\s*createComponent\(\s*SidebarContent,\s*\{/;
   if (!sidebarContentAnchorRe.test(patched)) {
     return { applied: false, code, note: "sidebarContent anchor not found" };
   }
 
+  // The folder store moved to a lazy module shared by Home and Session.
   const layoutInboxBridge =
     `const [__mtmInboxRev, __mtmSetInboxRev] = createSignal(0);\n` +
     `  if (typeof window !== "undefined") {\n` +
@@ -852,7 +843,8 @@ export function transformSidebarInboxChunk(code) {
     `            }\n` +
     `          }\n` +
     `        }\n` +
-    `        void openProject(target, false);\n` +
+    // Keep the draft route below when async project setup finishes (options since 20261225).
+    `        void openProject(target, ${modern ? "{ navigate: false }" : "false"});\n` +
     `        globalSync.child(target, { bootstrap: true });\n` +
     `        server.projects.touch(target);\n` +
     `        navigateWithSidebarReset(\`/\${base64Encode(target)}/session\${q}\`);\n` +
@@ -903,9 +895,13 @@ export function transformSidebarInboxChunk(code) {
     `      if (window.__multitoolModInbox === __mtmInboxApi) delete window.__multitoolModInbox;\n` +
     `    });\n` +
     `  }\n` +
-    `  const sidebarContent = (mobile) => createComponent(SidebarContent, {`;
+    `  `;
 
-  patched = patched.replace(sidebarContentAnchorRe, layoutInboxBridge);
+  patched = patched.replace(sidebarContentAnchorRe, (head) => {
+    const bridge = modern ? layoutInboxBridge.replaceAll("layout.", "layout2.")
+      .replaceAll("homeChatFolders.", "window.__mtmHomeChatFolders?.") : layoutInboxBridge;
+    return bridge + head;
+  });
   notes.push("Layout inbox bridge");
 
   // 5) Wire SidebarContent props to use __mtmVisiblePinnedSessions, __mtmInboxSessions & New Chat palette
@@ -1098,6 +1094,15 @@ export function createSidebarInboxPlugin() {
         id: "desktop-session-new-fresh-draft",
         match: /^\/assets\/session-[^/]+\.js$/,
         transform: transformSessionNewChunk
+      });
+
+      protocol.addChunkPatch({
+        id: "desktop-home-folder-store",
+        match: /^\/assets\/home-chat-folders-[^/]+\.js$/,
+        transform(code) {
+          if (!code.includes("const homeChatFolders =")) return { skipped: true };
+          return { applied: true, code: code + "\nwindow.__mtmHomeChatFolders = homeChatFolders;\n" };
+        }
       });
 
       ipc.handleMod("mod:inbox:browse-path", (_event, inputPath) => {

@@ -47,22 +47,19 @@ export function createSettingsTabPlugin() {
           // 2) Add native Tabs.Trigger right after the "diagnostics" tab trigger
           const triggerRe =
             /(insert\((_el\$\d+),\s*createComponent\(Tabs\.Trigger,\s*mergeProps\(\(\)\s*=>\s*actionAttributes\("settings\.tab\.diagnostics\.select",\s*"settings"\),[\s\S]*?value:\s*"diagnostics"[\s\S]*?\)\),\s*null\);)/;
-          const triggerMatch = patched.match(triggerRe);
-          if (triggerMatch) {
-            const listVar = triggerMatch[2];
-            const modTrigger = `
-              insert(${listVar}, createComponent(Tabs.Trigger, {
-                "data-sidebar-hover-row": true,
-                "data-mod-tab-trigger": "true",
-                value: "mod",
-                get children() {
-                  return [createComponent(Icon, {
-                    name: "wrench",
-                    size: "small"
-                  }), memo(() => ${modTitle})];
-                }
-              }), null);`;
-            patched = patched.replace(triggerRe, (full) => `${full}${modTrigger}`);
+          const arrayTrigger = /createComponent\(Tabs\.Trigger, mergeProps\(\(\) => actionAttributes\("settings\.tab\.diagnostics\.select", "settings"\), \{[\s\S]{0,650}?\}\)\),(?= createComponent)/;
+          const modTrigger = `createComponent(Tabs.Trigger, {
+            "data-sidebar-hover-row": true,
+            "data-mod-tab-trigger": "true",
+            value: "mod",
+            get children() {
+              return [createComponent(Icon, { name: "wrench", size: "small" }), memo(() => ${modTitle})];
+            }
+          })`;
+          if (triggerRe.test(patched)) {
+            patched = patched.replace(triggerRe, (full, _, list) => `${full}\n              insert(${list}, ${modTrigger}, null);`);
+          } else if (arrayTrigger.test(patched)) {
+            patched = patched.replace(arrayTrigger, (trigger) => `${trigger} ${modTrigger},`);
           } else {
             missing.push("Tabs.Trigger");
           }

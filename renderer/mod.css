@@ -2497,6 +2497,19 @@ html[data-mtm-sidebar-inbox="true"] [data-section-label]:has([data-telemetry-act
   display: none !important;
 }
 
+/* The sticky label is hidden in Inbox. Its animated mask would still cut
+   the first chat and slide over the archive button below the last chat. */
+html[data-mtm-sidebar-inbox="true"] [data-drag-id="chats"] > [data-sidebar-under-sticky] {
+  animation: none;
+  mask-image: none;
+  margin-top: 0;
+}
+
+html[data-mtm-sidebar-inbox="true"] [data-drag-id="chats"] > [data-sidebar-under-sticky] > [data-sidebar-section] {
+  animation: none;
+  padding-top: 0;
+}
+
 /* Project icon badges (shared by popover, sidebar chat rows & chat header) */
 .mtm-proj-icon-mono,
 .mtm-proj-icon-img,
@@ -2737,12 +2750,12 @@ html[data-mtm-sidebar-inbox="true"] [data-mtm-inbox-row="true"]:is([data-selecte
   color: var(--deslop-primary-60, var(--text-weak, var(--muted-foreground)));
 }
 
-[data-component="sidebar-scroll"] > [data-mtm-archive-section] {
+:is([data-component="sidebar-scroll"], [data-slot="sidebar-list"]) > [data-mtm-archive-section] {
   flex: none;
   overflow-anchor: none;
 }
 
-[data-component="sidebar-scroll"] > [data-mtm-archive-section]:not([data-expanded]) {
+:is([data-component="sidebar-scroll"], [data-slot="sidebar-list"]) > [data-mtm-archive-section]:not([data-expanded]) {
   margin-block-start: auto;
 }
 
@@ -3690,7 +3703,8 @@ html[data-mtm-sidebar-meta="true"] [data-component="sidebar"] [data-session-id]:
  * Meetings in Side Panel ("Перенести «Встречи» в боковую панель")
  * ============================================================================ */
 
-/* Hide the Meetings button in the left sidebar when moved to the right side panel */
+/* Also remove the empty Meetings section's flex gap, unless it shows a live recording. */
+html[data-mtm-meetings-panel="true"] [data-slot="sidebar-list"] > [data-sidebar-section]:has(> [data-mtm-memento-sidebar="true"]):not(:has(.memento-record-capsule)),
 html[data-mtm-meetings-panel="true"] [data-component="sidebar"] [data-mtm-memento-sidebar="true"]:not(:has(.memento-record-capsule)) {
   display: none !important;
 }

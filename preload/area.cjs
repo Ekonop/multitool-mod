@@ -3,8 +3,8 @@ ipcRenderer.once("area:show", (_, url) => {
   const box = document.querySelector("div");
   const image = document.querySelector("img");
   const finish = coords => ipcRenderer.send("area:done", coords);
-  image.onerror = () => finish(null);
   image.src = url;
+  image.decode().then(() => ipcRenderer.send("area:ready"), () => finish(null));
   let start;
   window.onkeydown = e => { if (e.key === "Escape") finish(null); };
   window.oncontextmenu = e => { e.preventDefault(); finish(null); };
@@ -17,6 +17,7 @@ ipcRenderer.once("area:show", (_, url) => {
   };
   window.onpointermove = e => {
     if (!start) return;
+    box.hidden = e.clientX === start.x || e.clientY === start.y;
     Object.assign(box.style, {
       left: Math.min(start.x, e.clientX) + "px", top: Math.min(start.y, e.clientY) + "px",
       width: Math.abs(e.clientX - start.x) + "px", height: Math.abs(e.clientY - start.y) + "px"

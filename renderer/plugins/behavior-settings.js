@@ -196,6 +196,21 @@ export function createModelPickerBehaviorSettingsSection() {
   });
 }
 
+export function createAreaCaptureBehaviorSettingsSection() {
+  return createBehaviorToggle({
+    id: "area-capture-behavior",
+    group: "behavior",
+    key: "areaCapture",
+    defaultEnabled: true,
+    heading: { ru: "Скриншоты", en: "Screenshots" },
+    title: { ru: "Снимок области по двум клавишам Shift", en: "Capture an area with both Shift keys" },
+    description: {
+      ru: "Одновременно нажмите левый и правый Shift и выделите область экрана. Снимок добавится в черновик активного чата без отправки.",
+      en: "Press left and right Shift together and select an area of the screen. The screenshot is added to the active chat draft without sending it."
+    }
+  });
+}
+
 export function createDevtoolsSettingsSection() {
   return createBehaviorToggle({
     id: "devtools-settings",

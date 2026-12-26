@@ -152,6 +152,15 @@ export function transformIndexServerBridge(code, initialSessionPeers = {}) {
   let patched = code;
   const notes = [];
 
+  // Since 20261225 chat IPC bypasses the HTTP multiplexer. Keep native
+  // routing when initialization fell back to the original local backend.
+  const sidecarUrl = "createPlatform(windowConfig, () => sidecar.latest?.url)";
+  if (patched.includes("function createChatFetch(")) {
+    if (!patched.includes(sidecarUrl)) return { applied: false, code, note: "Chat transport binding not found" };
+    patched = patched.replace(sidecarUrl, "createPlatform(windowConfig, () => sidecar.latest?.mtmMultiplexed ? undefined : sidecar.latest?.url)");
+    notes.push("chat HTTP routing");
+  }
+  const layoutName = code.includes("layout2.homeChats.list()") ? "layout2" : "layout";
   const serverAnchorRe =
     /(return\s*\{\s*ready:\s*isReady,\s*healthy,\s*isLocal,\s*get\s+key\(\)\s*\{\s*return\s+state\d*\.active;\s*\},[\s\S]*?touch\(directory\)\s*\{[\s\S]*?\}\s*\}\s*\};)/;
   if (!serverAnchorRe.test(patched)) {
@@ -214,33 +223,30 @@ export function transformIndexServerBridge(code, initialSessionPeers = {}) {
     notes.push("stored chat directory migration");
   }
 
-  const sessionCreatedRe = /(if\s*\(\s*created\s*\)\s*\{\s*\n?\s*seed\(\s*sessionDirectory\s*,\s*created\s*\)\s*;)/;
+  const sessionCreatedRe = /seed\(sessionDirectory, created\);/;
   if (sessionCreatedRe.test(patched)) {
-    patched = patched.replace(
-      sessionCreatedRe,
-      `if (created) {\n` +
-        `        if (typeof window !== "undefined") window.__multitoolModOnSessionCreated?.(created, sessionDirectory);\n` +
-        `        seed(sessionDirectory, created);`
+    patched = patched.replace(sessionCreatedRe,
+      `if (typeof window !== "undefined") window.__multitoolModOnSessionCreated?.(created, sessionDirectory);\n        $&`
     );
     notes.push("session.create hook");
   }
 
   const settlePendingRe =
-    /const\s+(pending\d*)\s*=\s*layout\.homeChats\.list\(\)\.filter\(\((c\d*)\)\s*=>\s*\2\.directory\s*===\s*directory\s*&&\s*!\2\.title\);/;
+    /const\s+(pending\d*)\s*=\s*layout2?\.homeChats\.list\(\)\.filter\(\((c\d*)\)\s*=>\s*\2\.directory\s*===\s*directory\s*&&\s*!\2\.title\);/;
   if (settlePendingRe.test(patched)) {
     patched = patched.replace(
       settlePendingRe,
-      `const $1 = layout.homeChats.list().filter(($2) => $2.directory === directory && !$2.title && (typeof window === "undefined" || window.__multitoolModIsSessionOnCurrentServer?.($2.sessionID, $2.directory) !== false));`
+      `const $1 = ${layoutName}.homeChats.list().filter(($2) => $2.directory === directory && !$2.title && (typeof window === "undefined" || window.__multitoolModIsSessionOnCurrentServer?.($2.sessionID, $2.directory) !== false));`
     );
     notes.push("homeChats cross-host guard");
   }
 
   const pinned404Re =
-    /if\s*\(\s*result\.response\.status\s*===\s*404\s*\)\s*layout\.pinnedSessions\.unpin\(\s*(pin\d*)\.directory\s*,\s*\1\.sessionID\s*\);/g;
+    /if\s*\(\s*result\.response\.status\s*===\s*404\s*\)\s*layout2?\.pinnedSessions\.unpin\(\s*(pin\d*)\.directory\s*,\s*\1\.sessionID\s*\);/g;
   if (pinned404Re.test(patched)) {
     patched = patched.replace(
       pinned404Re,
-      `if (result.response.status === 404 && (typeof window === "undefined" || window.__multitoolModIsSessionOnCurrentServer?.($1.sessionID, $1.directory) !== false)) layout.pinnedSessions.unpin($1.directory, $1.sessionID);`
+      `if (result.response.status === 404 && (typeof window === "undefined" || window.__multitoolModIsSessionOnCurrentServer?.($1.sessionID, $1.directory) !== false)) ${layoutName}.pinnedSessions.unpin($1.directory, $1.sessionID);`
     );
     notes.push("pinnedSessions cross-host guard");
   }
@@ -318,13 +324,13 @@ export function transformIndexServerBridge(code, initialSessionPeers = {}) {
     }
 
     const homeChatTotalRe =
-      /homeChatTotal:\s*\(\)\s*=>\s*layout\.homeChats\.list\(\)\.filter\(\(chat\)\s*=>\s*!layout\.pinnedSessions\.isPinned\(chat\.directory,\s*chat\.sessionID\)\s*&&\s*!homeChatProjects\(\)\.has\(chat\.sessionID\)\)\.length,/;
+      /homeChatTotal:\s*\(\)\s*=>\s*layout2?\.homeChats\.list\(\)\.filter\(\(chat\)\s*=>\s*!layout2?\.pinnedSessions\.isPinned\(chat\.directory,\s*chat\.sessionID\)\s*&&\s*!homeChatProjects\(\)\.has\(chat\.sessionID\)\)\.length,/;
     if (homeChatTotalRe.test(patched)) {
       patched = patched.replace(
         homeChatTotalRe,
         `homeChatTotal: () => {\n` +
           `      __mtmSessionVisRev();\n` +
-          `      return layout.homeChats.list().filter((chat) => !layout.pinnedSessions.isPinned(chat.directory, chat.sessionID) && !homeChatProjects().has(chat.sessionID) && (typeof window === "undefined" || window.__multitoolModIsSessionVisible?.(chat.sessionID, chat.directory) !== false)).length;\n` +
+          `      return ${layoutName}.homeChats.list().filter((chat) => !${layoutName}.pinnedSessions.isPinned(chat.directory, chat.sessionID) && !homeChatProjects().has(chat.sessionID) && (typeof window === "undefined" || window.__multitoolModIsSessionVisible?.(chat.sessionID, chat.directory) !== false)).length;\n` +
           `    },`
       );
       notes.push("homeChatTotal visibility filter");
@@ -1205,7 +1211,8 @@ export function createNetworkSharingPlugin() {
             void broadcastState();
             return {
               ...res,
-              ...connection
+              ...connection,
+              mtmMultiplexed: true
             };
           } catch (err) {
             console.warn("[MultiToolMod] Failed to start multi-host multiplexer, using direct sidecar:", err?.message || err);

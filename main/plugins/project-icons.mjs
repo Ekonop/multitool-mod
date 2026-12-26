@@ -474,7 +474,7 @@ export function transformIndexProjectIconChunk(code) {
   }
 
   const projectIconBodyRe =
-    /(const\s+ProjectIcon\s*=\s*\(props\)\s*=>\s*\{[\s\S]{0,1400}?return\s*\(\(\)\s*=>\s*\{\s*var\s+(_el\$[\w$]*)\s*=\s*_tmpl\$[\w$]+\(\),\s*(_el\$[\w$]*)\s*=\s*\2\.firstChild;\s*)insert\(\3,\s*createComponent\(Icon,\s*\{\s*get\s+name\(\)\s*\{\s*return\s+props\.open\s*\?\s*"folder-open"\s*:\s*"folder";\s*\},\s*size:\s*"small"\s*\}\)\);/;
+    /(const\s+ProjectIcon\s*=\s*\(props\)\s*=>\s*\{[\s\S]{0,1400}?return\s*\(\(\)\s*=>\s*\{\s*var\s+(_el\$[\w$]*)\s*=\s*_tmpl\$[\w$]+\(\),\s*(_el\$[\w$]*)\s*=\s*\2\.firstChild;\s*)(insert(?:\$1)?)\(\3,\s*createComponent\(Icon,\s*\{\s*get\s+name\(\)\s*\{\s*return\s+props\.open\s*\?\s*"folder-open"\s*:\s*"folder";\s*\},\s*size:\s*"small"\s*\}\)\);/;
 
   if (!projectIconBodyRe.test(code)) {
     return { applied: false, code, note: "ProjectIcon anchor not found" };
@@ -484,8 +484,8 @@ export function transformIndexProjectIconChunk(code) {
     'import { mountReactiveProjectIcon as __mtmMountProjectIcon } from "/__mod__/shared/project-icons.js";\n' +
     code.replace(
       projectIconBodyRe,
-      (_m, head, _el1, el2) =>
-        `${head}insert(${el2}, __mtmMountProjectIcon(() => ({ worktree: props.project?.worktree, name: displayName(props.project), icon: props.project?.icon || null }), 18));`
+      (_m, head, _el1, el2, insertFn) =>
+        `${head}${insertFn}(${el2}, __mtmMountProjectIcon(() => ({ worktree: props.project?.worktree, name: displayName(props.project), icon: props.project?.icon || null }), 18));`
     );
 
   return {
