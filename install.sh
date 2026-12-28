@@ -106,6 +106,34 @@ check_node() {
   log "Node.js: v${node_ver} (OK)"
 }
 
+ensure_dependencies() {
+  if [ ! -f "$SCRIPT_DIR/package.json" ]; then
+    return 0
+  fi
+
+  if [ -d "$SCRIPT_DIR/node_modules/@opencode-ai/models" ]; then
+    log "Dependencies: node_modules present (OK)"
+    return 0
+  fi
+
+  if ! command -v npm >/dev/null 2>&1; then
+    err "npm is required to install mod dependencies (@opencode-ai/models), but 'npm' was not found in PATH."
+    exit 1
+  fi
+
+  if [ "$DRY_RUN" -eq 1 ]; then
+    log "[dry-run] Would install runtime dependencies in $SCRIPT_DIR (npm ci --omit=dev)"
+    return 0
+  fi
+
+  log "Installing runtime dependencies (npm ci --omit=dev)..."
+  if [ -f "$SCRIPT_DIR/package-lock.json" ]; then
+    npm --prefix "$SCRIPT_DIR" ci --omit=dev
+  else
+    npm --prefix "$SCRIPT_DIR" install --omit=dev
+  fi
+}
+
 record_candidate() {
   local candidate="$1"
   CHECKED_PATHS+=("$candidate")
@@ -325,6 +353,7 @@ main() {
           warn "[dry-run] No write permission to: $FOUND_APP_DIR/resources"
         fi
         backup_mod_config
+        ensure_dependencies
         log "[dry-run] Would run: node \"$CLI_SCRIPT\" install --app \"$FOUND_APP_DIR\""
         log "[dry-run] Would leave app.asar untouched (renamed to _app.asar) and write stub to $FOUND_APP_DIR/resources/app/"
         log "[dry-run] No files were modified."
@@ -332,6 +361,7 @@ main() {
       fi
 
       check_write_permissions "$FOUND_APP_DIR"
+      ensure_dependencies
       backup_mod_config
       log "Installing MultiToolMod (zero-touch stub; app.asar is never modified)..."
       node "$CLI_SCRIPT" install --app "$FOUND_APP_DIR"
