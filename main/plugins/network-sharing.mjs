@@ -898,7 +898,7 @@ export function createNetworkSharingPlugin() {
           console.log(`[MultiToolMod] Direct Network Access listening on 0.0.0.0:${boundPort}`);
         } catch (err) {
           serverError = err?.code === "EADDRINUSE"
-            ? `Порт ${port} уже занят другим приложением`
+            ? `Port ${port} is already in use by another application`
             : err?.message || String(err);
           console.warn("[MultiToolMod] Failed to start Direct Network Access server:", serverError);
         } finally {
@@ -935,7 +935,7 @@ export function createNetworkSharingPlugin() {
       async function probePeerDirect({ url, token, timeoutMs = PEER_PROBE_TIMEOUT_MS }) {
         const parsed = parseDirectConnectionInput(url, token);
         if (!parsed) {
-          return { ok: false, status: "offline", error: "Некорректный адрес сервера" };
+          return { ok: false, status: "offline", error: "Invalid server address" };
         }
         const effectiveTimeout =
           typeof timeoutMs === "number" && Number.isFinite(timeoutMs) && timeoutMs >= 300
@@ -965,7 +965,7 @@ export function createNetworkSharingPlugin() {
               ok: false,
               status: "unauthorized",
               latencyMs: Date.now() - started,
-              error: "Неверный токен доступа"
+              error: "Invalid access token"
             };
           }
 
@@ -991,7 +991,7 @@ export function createNetworkSharingPlugin() {
           }
         } catch (err) {
           // Fall through to /global/health for plain OpenCode servers or report network error
-          const msg = err?.name === "TimeoutError" ? "Превышено время ожидания" : err?.message || String(err);
+          const msg = err?.name === "TimeoutError" ? "Request timed out" : err?.message || String(err);
           // Check if it's a pure connection failure — no point trying a second endpoint immediately if refused/timed out
           if (err?.name === "TimeoutError" || /ECONNREFUSED|ENOTFOUND|EHOSTUNREACH|fetch failed/i.test(msg)) {
             return {
@@ -1017,7 +1017,7 @@ export function createNetworkSharingPlugin() {
               ok: false,
               status: "unauthorized",
               latencyMs: Date.now() - started,
-              error: "Неверный токен доступа",
+              error: "Invalid access token",
               checkedAt: Date.now()
             };
           }
@@ -1048,7 +1048,7 @@ export function createNetworkSharingPlugin() {
             ok: false,
             status: "offline",
             latencyMs: Date.now() - started,
-            error: err?.name === "TimeoutError" ? "Превышено время ожидания" : err?.message || String(err),
+            error: err?.name === "TimeoutError" ? "Request timed out" : err?.message || String(err),
             checkedAt: Date.now()
           };
         }
@@ -1380,11 +1380,11 @@ export function createNetworkSharingPlugin() {
       ipc.handleMod("mod:sharing:add-peer", async (_event, input) => {
         const parsed = parseDirectConnectionInput(input?.url, input?.token);
         if (!parsed) {
-          throw new Error("Укажите корректный адрес компьютера (например, http://192.168.1.50:4096)");
+          throw new Error("Please enter a valid computer address (e.g., http://192.168.1.50:4096)");
         }
         const probe = input?.skipProbe ? null : await probePeerDirect(parsed);
         if (probe && !probe.ok) {
-          throw new Error(probe.error || "Не удалось подключиться к удалённому MultiTool");
+          throw new Error(probe.error || "Failed to connect to remote MultiTool");
         }
 
         const existing = config.get().sharing.multishef.peers;
@@ -1423,10 +1423,10 @@ export function createNetworkSharingPlugin() {
         const peerId = typeof input?.id === "string" ? input.id : "";
         const existing = config.get().sharing.multishef.peers;
         const current = existing.find((p) => p.id === peerId);
-        if (!current) throw new Error("Компьютер не найден");
+        if (!current) throw new Error("Computer not found");
 
         const parsed = parseDirectConnectionInput(input?.url ?? current.url, input?.token ?? current.token);
-        if (!parsed) throw new Error("Некорректный адрес компьютера");
+        if (!parsed) throw new Error("Invalid computer address");
 
         const updated = {
           ...current,

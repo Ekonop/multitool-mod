@@ -1,6 +1,6 @@
 /**
  * In-memory protocol patcher for `index-*.js` that enables opening the
- * SessionContextUsage ("Контекст") popover on mouse hover like a tooltip,
+ * SessionContextUsage ("Context") popover on mouse hover like a tooltip,
  * without stealing focus from the composer and while suppressing the
  * redundant small percentage tooltip when hover mode is active.
  */

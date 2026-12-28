@@ -1784,7 +1784,7 @@ html[data-mtm-unified-titlebar="true"] [data-split-main][data-side-panel-expande
 
 
 /* ============================================================================
- * Sharing ("Общий доступ") — Network access & MultiShef (T3 Code UI reference)
+ * Sharing — Network access & MultiShef (T3 Code UI reference)
  * ============================================================================ */
 
 .mtm-btn-sm {
@@ -2327,7 +2327,7 @@ html:not([data-mtm-sidebar-inbox="true"]) .mtm-sidebar-host-row {
 }
 
 /* ============================================================================
- * Sidebar Inbox ("Сайдбар-инбокс") — Compact Bar, Project Filter, Flat List, Header Breadcrumb
+ * Sidebar Inbox — Compact Bar, Project Filter, Flat List, Header Breadcrumb
  * ============================================================================ */
 
 /* Pinned top search/actions bar sitting above the scrollable chat list */
@@ -2491,7 +2491,7 @@ html[data-mtm-sidebar-inbox="true"] [data-mtm-inbox-btn="filter"][data-mtm-filte
   color: var(--deslop-primary, var(--foreground)) !important;
 }
 
-/* Remove collapsible "Чаты" (and fallback "Проекты") section headers in inbox mode */
+/* Remove collapsible "Chats" (and fallback "Projects") section headers in inbox mode */
 html[data-mtm-sidebar-inbox="true"] [data-section-label]:has([data-telemetry-action="sidebar.section.chats.toggle"]),
 html[data-mtm-sidebar-inbox="true"] [data-section-label]:has([data-telemetry-action="sidebar.section.projects.toggle"]) {
   display: none !important;
@@ -3700,7 +3700,7 @@ html[data-mtm-sidebar-meta="true"] [data-component="sidebar"] [data-session-id]:
 }
 
 /* ============================================================================
- * Meetings in Side Panel ("Перенести «Встречи» в боковую панель")
+ * Meetings in Side Panel
  * ============================================================================ */
 
 /* Also remove the empty Meetings section's flex gap, unless it shows a live recording. */
@@ -3830,7 +3830,7 @@ html:has([data-component="terminal-resize"][data-sizing]) * {
 }
 
 /* ============================================================================
- * Unified Right Panel ("Объединённая правая панель")
+ * Unified Right Panel
  * ============================================================================ */
 
 .mtm-urp-toggle-btn {
@@ -4007,7 +4007,7 @@ html:has([data-component="terminal-resize"][data-sizing]) * {
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--deslop-red, #ef4444) 28%, transparent);
 }
 
-/* Empty unified panel picker ("Открыть панель") */
+/* Empty unified panel picker ("Open panel") */
 .mtm-urp-empty {
   flex: 1 1 auto;
   min-height: 0;
@@ -4221,7 +4221,7 @@ html:has([data-component="terminal-resize"][data-sizing]) * {
 }
 
 /* ============================================================================
- * Queued / Scheduled Messages in Chat ("Помещать запланированные сообщения в чат")
+ * Queued / Scheduled Messages in Chat
  * ============================================================================ */
 
 @keyframes mtm-queued-in {

@@ -561,13 +561,13 @@ export function createUpdateControlPlugin() {
                 signal: AbortSignal.timeout(10_000)
               });
               if (!ymlRes.ok) {
-                throw new Error(`HTTP ${ymlRes.status} при чтении latest.yml`);
+                throw new Error(`HTTP ${ymlRes.status} while reading latest.yml`);
               }
               parsed = parseLatestYml(await ymlRes.text());
             }
 
             if (!parsed?.version) {
-              throw new Error("Не удалось прочитать версию из latest.yml");
+              throw new Error("Failed to read version from latest.yml");
             }
 
             const hasUpdate = compareVersions(parsed.version, currentVersion) > 0;

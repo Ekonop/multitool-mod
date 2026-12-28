@@ -178,7 +178,7 @@ export function browseDirectoryPath(rawInput) {
 }
 
 /**
- * In-memory protocol patch for `index-*.js` supporting "Sidebar inbox" ("Сайдбар-инбокс"):
+ * In-memory protocol patch for `index-*.js` supporting "Sidebar inbox":
  * - Exposes live open projects, project resolution, navigation & project-creation helpers
  *   on `window.__multitoolModInbox`.
  * - Tracks live and persisted prompt drafts via `window.__multitoolModDrafts` with instant
@@ -957,7 +957,7 @@ export function transformSidebarInboxChunk(code) {
   notes.push(archive.applied ? "Sidebar archive section and actions" : "Sidebar archive anchors not found");
   patched = archive.code;
 
-  // 6) Sidebar Inbox chat card context menu: add "Copy path" ("Копировать путь")
+  // 6) Sidebar Inbox chat card context menu: add "Copy path"
   const copyRowPropsRe = /(get showDelete\(\)\s*\{\s*return !props\.level;\s*\},)/;
   const copyMenuSlotRe = /(\}\), )(createComponent\(Show,\s*\{\s*get when\(\)\s*\{\s*return props\.showDelete;)/;
   const copyContextSlotRe = /(sessionProps:\s*\{\s*navList:\s*currentSessions,)/;
@@ -987,7 +987,7 @@ export function transformSidebarInboxChunk(code) {
 
 /**
  * In-memory protocol patch for `dialog-global-search-*.js` (`Ctrl+K` panel):
- * - When Sidebar Inbox is active, surfaces "Новый чат в..." (`chat.new.in`) right in
+ * - When Sidebar Inbox is active, surfaces "New chat in..." (`chat.new.in`) right in
  *   default suggestions and command search (replacing duplicate stock `chat.new`).
  */
 export function transformGlobalSearchChunk(code) {
