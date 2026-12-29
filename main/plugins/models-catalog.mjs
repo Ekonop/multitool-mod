@@ -6,6 +6,11 @@ import { Models } from "@opencode-ai/models";
 const require = createRequire(import.meta.url);
 
 const BUILTIN_ONLY_PROVIDERS = new Set(["gigachat", "giga4-opd"]);
+const MOA_MODEL_IDS = new Set(["GigaChat-4-MoA", "GigaChat-3.5-Ultra-Reasoning"]);
+const MOA_REASONING_VARIANTS = Object.freeze({
+  low: { model: "GigaChat-4" },
+  high: { model: "GigaChat-4-Reasoning" }
+});
 const VALID_MODALITIES = new Set(["text", "audio", "image", "video", "pdf"]);
 const VALID_STATUSES = new Set(["alpha", "beta", "deprecated"]);
 const KNOWN_EFFORTS = new Set(["none", "minimal", "low", "medium", "high", "xhigh", "max"]);
@@ -683,7 +688,18 @@ export function createModelsCatalogBridge() {
   }
 
   function resolveVariants(model, { isBuiltinModel = false } = {}) {
-    // Keep built-in MultiTool models strictly on MultiTool's built-in source.
+    // Route MultiTool MoA reasoning levels between GigaChat-4 (low) and GigaChat-4-Reasoning (high).
+    if (
+      model?.providerID === "gigachat" &&
+      model?.capabilities?.reasoning &&
+      (MOA_MODEL_IDS.has(String(model.id || "")) || MOA_MODEL_IDS.has(String(model.api?.id || "")))
+    ) {
+      return {
+        low: { ...MOA_REASONING_VARIANTS.low },
+        high: { ...MOA_REASONING_VARIANTS.high }
+      };
+    }
+    // Keep other built-in MultiTool models strictly on MultiTool's built-in source.
     if (isBuiltinModel) return undefined;
     const reasoningOptions = lookupReasoningOptions(model);
     if (!reasoningOptions) return undefined;

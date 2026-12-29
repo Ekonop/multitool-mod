@@ -351,7 +351,9 @@ function createModelPicker(props, deps) {
   const tabIdOf = (id) => (isBuiltin(id) ? BUILTIN_TAB : id);
   const popular = app.popularProviders ?? [];
   const isMoa = (item) =>
-    app.isMoaModel?.(item.provider.id, item.id) ?? (item.provider.id === "gigachat" && item.id === "GigaChat-3.5-Ultra-Reasoning");
+    app.isMoaModel?.(item.provider.id, item.id) ??
+    (item.provider.id === "gigachat" &&
+      (item.id === "GigaChat-4-MoA" || item.id === "GigaChat-3.5-Ultra-Reasoning"));
 
   function modelName(item, compact = false) {
     if (isMoa(item)) return "MultiTool MoA";
@@ -359,7 +361,7 @@ function createModelPicker(props, deps) {
   }
 
   function levelsFor(item) {
-    return item && !isMoa(item) ? orderVariants(Object.keys(item.variants ?? {})) : [];
+    return item ? orderVariants(Object.keys(item.variants ?? {})) : [];
   }
 
   function levelValue(levels) {
