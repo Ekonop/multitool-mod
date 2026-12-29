@@ -2263,7 +2263,7 @@ if (typeof window !== "undefined") {
     [
       "inject unified panel helpers after meetings helpers",
       /if \(typeof window !== "undefined"\) \{\r?\n  window\.__mtmMeetings = \{[\s\S]*?\r?\n  \};\r?\n\}/,
-      (m) => `${m}${code.includes("function insert$1(parent,") ? helperBlock.replaceAll("insert(", "insert$1(") : helperBlock}`
+      (m) => `${m}${/function insert\$1\(/.test(code) ? helperBlock.replaceAll("insert(", "insert$1(") : helperBlock}`
     ],
     [
       "layout.view sidePanel memos for unified mode",
